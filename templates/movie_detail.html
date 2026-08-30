@@ -22,11 +22,11 @@
     .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 24px; align-items: center; }
     .watch-btn {
         display: inline-flex; align-items: center; gap: 8px;
-        min-height: 44px; padding: 0 20px; background: var(--accent-green); color: white;
-        border: none; border-radius: var(--radius); cursor: pointer; font-size: 14px; font-weight: 600;
+        min-height: 44px; padding: 0 20px; background: var(--bg-elevated); color: var(--text);
+        border: 1px solid var(--border-light); border-radius: var(--radius); cursor: pointer; font-size: 14px; font-weight: 600;
         transition: all var(--transition);
     }
-    .watch-btn.watched { background: var(--bg-elevated); color: var(--text); border: 1px solid var(--border-light); }
+    .watch-btn.watched { background: var(--accent-green); color: white; border: none; }
     .watch-btn:hover { filter: brightness(1.15); transform: translateY(-1px); }
 
     @media (max-width: 768px) {
@@ -153,7 +153,7 @@ function toggleWatch(movieId) {
     const applyState = (watched) => {
         btn.classList.toggle('watched', watched);
         btn.setAttribute('aria-pressed', watched ? 'true' : 'false');
-        btn.textContent = watched ? '✓ Watched' : '✓ Mark as Watched';
+        btn.textContent = watched ? '✓ Watched' : 'Mark as Watched';
     };
     applyState(!wasWatched);
 
@@ -162,10 +162,10 @@ function toggleWatch(movieId) {
         .then(data => {
             if (data.status === 'watched') {
                 applyState(true);
-                // UX parity with series completion: confetti + success toast
-                TVTracker.celebrate('🎉 Movie watched!', 'Added to your watched history.');
+                TVTracker.showToast('Movie marked as watched! ✓', 'success');
             } else if (data.status === 'unwatched') {
                 applyState(false);
+                TVTracker.showToast('Marked as unwatched.', 'info');
             } else {
                 applyState(wasWatched);
                 TVTracker.showToast(data.message || 'Could not update.', 'error');

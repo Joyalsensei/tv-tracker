@@ -44,6 +44,7 @@
         background: rgba(231,76,60,.15);
         border-color: #e74c3c;
     }
+    .section-header { margin-top: 32px; }
 </style>
 {% endblock %}
 {% block content %}
@@ -53,9 +54,13 @@
     <p style="font-size:13px;color:var(--text-dim);margin-top:4px;">Click a movie to see details. Use the toggle button to mark as watched.</p>
 </div>
 
-{% if movies %}
+{% if unwatched %}
+<div class="section-header">
+    <span>▶️ To Watch</span>
+    <span class="count">{{ unwatched|length }}</span>
+</div>
 <ul class="card-grid">
-{% for movie in movies %}
+{% for movie in unwatched %}
     <li class="card">
         <a href="/movie/{{ movie[0] }}">
             {% if movie[2] %}
@@ -64,19 +69,16 @@
             <div class="card-poster-placeholder">No Poster</div>
             {% endif %}
         </a>
-        {% if movie[5] %}
-        <div class="card-badge" style="background:rgba(46,204,113,.15);color:var(--accent-green);">✓ Watched</div>
-        {% endif %}
         <div class="card-body">
             <div class="card-title">{{ movie[1] }}</div>
             <div class="card-meta">
                 <span class="card-rating">★ {{ "%.1f"|format(movie[6]|float) if movie[6] else "N/A" }}</span>
             </div>
-            <button type="button" class="watch-btn-card{% if movie[5] %} watched{% endif %}"
-                    aria-pressed="{% if movie[5] %}true{% else %}false{% endif %}"
-                    aria-label="{{ movie[1] }}: {% if movie[5] %}watched{% else %}not watched{% endif %}"
+            <button type="button" class="watch-btn-card"
+                    aria-pressed="false"
+                    aria-label="{{ movie[1] }}: not watched"
                     onclick="toggleWatch({{ movie[0] }}, this)" id="watch-btn-{{ movie[0] }}">
-                {% if movie[5] %}✓ Watched{% else %}Mark as Watched{% endif %}
+                Mark as Watched
             </button>
         </div>
         <div class="card-remove-area">
@@ -88,7 +90,48 @@
     </li>
 {% endfor %}
 </ul>
-{% else %}
+{% endif %}
+
+{% if watched %}
+<div class="section-header">
+    <span>✅ Watched</span>
+    <span class="count">{{ watched|length }}</span>
+</div>
+<ul class="card-grid">
+{% for movie in watched %}
+    <li class="card">
+        <a href="/movie/{{ movie[0] }}">
+            {% if movie[2] %}
+            <img class="card-poster" src="https://image.tmdb.org/t/p/w342{{ movie[2] }}" alt="{{ movie[1] }}" loading="lazy">
+            {% else %}
+            <div class="card-poster-placeholder">No Poster</div>
+            {% endif %}
+        </a>
+        <div class="card-badge" style="background:rgba(46,204,113,.15);color:var(--accent-green);">✓ Watched</div>
+        <div class="card-body">
+            <div class="card-title">{{ movie[1] }}</div>
+            <div class="card-meta">
+                <span class="card-rating">★ {{ "%.1f"|format(movie[6]|float) if movie[6] else "N/A" }}</span>
+            </div>
+            <button type="button" class="watch-btn-card watched"
+                    aria-pressed="true"
+                    aria-label="{{ movie[1] }}: watched"
+                    onclick="toggleWatch({{ movie[0] }}, this)" id="watch-btn-{{ movie[0] }}">
+                ✓ Watched
+            </button>
+        </div>
+        <div class="card-remove-area">
+            <form method="POST" action="/remove/{{ movie[0] }}" onsubmit="return TVTracker.confirmAction('Remove this movie?')">
+                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="remove-link">✕ Remove</button>
+            </form>
+        </div>
+    </li>
+{% endfor %}
+</ul>
+{% endif %}
+
+{% if not unwatched and not watched %}
 <div class="empty-state">
     <div class="empty-icon">🎬</div>
     <p>No movies yet</p>
@@ -114,9 +157,13 @@ function toggleWatch(movieId, btn) {
             if (data.status === 'watched') {
                 applyState(true);
                 TVTracker.showToast('Movie marked as watched!', 'success');
+                // Reload page so movie moves to the correct section
+                setTimeout(() => location.reload(), 500);
             } else if (data.status === 'unwatched') {
                 applyState(false);
                 TVTracker.showToast('Marked as unwatched.', 'info');
+                // Reload page so movie moves to the correct section
+                setTimeout(() => location.reload(), 500);
             } else {
                 applyState(wasWatched);
                 TVTracker.showToast(data.message || 'Could not update.', 'error');

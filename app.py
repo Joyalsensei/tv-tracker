@@ -960,7 +960,11 @@ def my_movies():
         finally:
             conn.close()
 
-        return render_template('mymovies.html', movies=movies_with_status)
+        # Separate into watched and unwatched lists
+        unwatched = [m for m in movies_with_status if not m[5]]  # watched=False
+        watched = [m for m in movies_with_status if m[5]]  # watched=True
+
+        return render_template('mymovies.html', unwatched=unwatched, watched=watched)
     except Exception as e:
         logger.error(f"MY MOVIES ERROR: {e}")
         logger.error(traceback.format_exc())
@@ -2283,8 +2287,9 @@ def stats_dashboard():
       - Episodes/Movies watched: exact row counts
       - Series completed: watched >= cached total_episodes (updated on every
         mark operation and by the admin repair tool)
-      - Watch time: per-title runtime captured at add time; falls back to
-        22 min/episode and 120 min/movie for legacy rows without runtime
+      - Watch time: per-title runtime captured at add time; fetches from
+        TMDB for legacy rows without runtime, falls back to 30 min/ep
+        and 105 min/movie if TMDB is unreachable
       - Ratings/genres: TMDB values captured at add time
       - Streaks / heatmap / monthly activity: from watched_at timestamps
     """
@@ -2374,13 +2379,62 @@ def stats_dashboard():
     completion_rate = round((completed_count / total_tv_shows) * 100) if total_tv_shows > 0 else 0
 
     # ── Watch time (accurate per-title runtime when known) ──
+    # For legacy shows/movies with runtime=0, fetch from TMDB and cache.
+    def _get_runtime(tmdb_id, is_movie=False, watched_count=0):
+        """Return runtime in minutes for a show/movie, fetching from TMDB if needed."""
+        if is_movie:
+            data = tmdb_get(
+                f"https://api.themoviedb.org/3/movie/{tmdb_id}",
+                {"api_key": API_KEY}
+            )
+            rt = int(data.get("runtime") or 0) if data else 0
+            if rt > 0:
+                # Cache in DB for future use
+                try:
+                    conn2 = get_conn()
+                    try:
+                        exe(conn2.cursor(), 'UPDATE shows SET runtime=? WHERE tmdb_id=?', (rt, tmdb_id))
+                        conn2.commit()
+                    finally:
+                        conn2.close()
+                except Exception:
+                    pass
+            return rt
+        else:
+            data = tmdb_get(
+                f"https://api.themoviedb.org/3/tv/{tmdb_id}",
+                {"api_key": API_KEY}
+            )
+            runtimes = (data or {}).get("episode_run_time") or []
+            rt = runtimes[0] if runtimes else 0
+            if rt > 0:
+                # Cache in DB for future use
+                try:
+                    conn2 = get_conn()
+                    try:
+                        exe(conn2.cursor(), 'UPDATE shows SET runtime=? WHERE tmdb_id=?', (rt, tmdb_id))
+                        conn2.commit()
+                    finally:
+                        conn2.close()
+                except Exception:
+                    pass
+            return rt
+
     total_minutes = 0
     for tmdb_id, total_ep, runtime, rating, genres in user_shows:
         watched = show_stats.get(tmdb_id, (0, None))[0]
         if watched > 0:
-            total_minutes += watched * (runtime or 22)
+            rt = runtime
+            if not rt or rt == 0:
+                rt = _get_runtime(tmdb_id, is_movie=False, watched_count=watched)
+            # Smarter fallback: 30 min average (mix of sitcoms 22 + dramas 45-60)
+            total_minutes += watched * (rt or 30)
     for _movie_id, _name, mrun, _mrating, _mgenres in watched_movies:
-        total_minutes += (mrun or 120)
+        rt = mrun
+        if not rt or rt == 0:
+            rt = _get_runtime(_movie_id, is_movie=True)
+        # Smarter fallback: 105 min (middle of 80-130 range)
+        total_minutes += (rt or 105)
     total_hours = round(total_minutes / 60)
 
     # ── Ratings (of WATCHED items, stored vote_average) ──
