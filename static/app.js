@@ -150,7 +150,8 @@
     function initReveal() {
         const targets = document.querySelectorAll(
             '.page-header, .shelf, .section-header, .panel, .stat-card, .milestone-item, ' +
-            '.detail-hero, .detail-block, .card-grid > .card, .profile-header, .empty-state'
+            '.detail-hero, .detail-block, .card-grid > .card, .media-grid > .media-card, ' +
+            '.profile-header, .empty-state'
         );
         if (!targets.length) return;
 
@@ -351,8 +352,86 @@
         numbers.forEach(function (n) { io.observe(n); });
     }
 
+    // 8 ── Navigation feedback: react the moment a link is pressed.
+    //      The server on PythonAnywhere needs ~1s per page, so show the tap
+    //      and start a thin line instead of leaving the screen frozen.
+    function initNavFeedback() {
+        const progress = document.getElementById('navProgress');
+
+        function start() {
+            document.documentElement.classList.add('is-loading');
+            if (progress) progress.style.width = '80%';
+        }
+
+        function reset() {
+            document.documentElement.classList.remove('is-loading');
+            if (progress) progress.style.width = '0';
+            document.querySelectorAll('.pressed').forEach(function (el) {
+                el.classList.remove('pressed');
+            });
+        }
+
+        document.addEventListener('click', function (e) {
+            if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+            const link = e.target.closest('a[href]');
+            if (!link || link.target === '_blank' || link.hasAttribute('download')) return;
+
+            const url = new URL(link.href, location.href);
+            if (url.origin !== location.origin) return;
+            // Same page (anchor or repeated tab) — no page load, no spinner.
+            if (url.pathname === location.pathname && url.search === location.search) return;
+
+            link.classList.add('pressed');
+            start();
+        }, true);
+
+        window.addEventListener('pageshow', reset);
+    }
+
+    // 9 ── Section tabs (Watching / Completed, To watch / Watched).
+    //      Pure client-side switch: no reload, keeps the scroll position.
+    function initSegTabs() {
+        document.querySelectorAll('[data-tabs]').forEach(function (wrap) {
+            const tabs = wrap.querySelectorAll('.seg-tab');
+            const panels = wrap.querySelectorAll('.tab-panel');
+            if (!tabs.length) return;
+
+            function show(name) {
+                tabs.forEach(function (tab) {
+                    const on = tab.dataset.tab === name;
+                    tab.classList.toggle('active', on);
+                    tab.setAttribute('aria-selected', on ? 'true' : 'false');
+                    tab.tabIndex = on ? 0 : -1;
+                });
+                panels.forEach(function (panel) {
+                    panel.hidden = panel.dataset.panel !== name;
+                });
+                if (history.replaceState) history.replaceState(null, '', '#' + name);
+            }
+
+            tabs.forEach(function (tab, i) {
+                tab.addEventListener('click', function () { show(tab.dataset.tab); });
+                tab.addEventListener('keydown', function (e) {
+                    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+                    const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+                    next.focus();
+                    show(next.dataset.tab);
+                });
+            });
+
+            function fromHash() {
+                const name = (location.hash || '').replace(/[^a-z0-9_-]/gi, '');
+                if (name && wrap.querySelector('[data-panel="' + name + '"]')) show(name);
+            }
+            fromHash();
+            window.addEventListener('hashchange', fromHash);
+        });
+    }
+
     function initMotion() {
         initReveal();
+        initNavFeedback();
+        initSegTabs();
         initScrollUI();
         initPosterFade();
         initShelves();

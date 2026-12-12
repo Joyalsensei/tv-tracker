@@ -989,7 +989,7 @@ def my_movies():
         try:
             cursor = conn.cursor()
             exe(cursor, """
-                SELECT tmdb_id, name, poster_path, status, first_air_date
+                SELECT tmdb_id, name, poster_path, status, first_air_date, COALESCE(rating, 0)
                 FROM shows WHERE user_id=? AND status = 'Movie'
             """, (session['user_id'],))
             movies = cursor.fetchall()
@@ -1001,10 +1001,10 @@ def my_movies():
         finally:
             conn.close()
 
-        movies_with_status = [movie + (movie[0] in watched_ids, 0) for movie in movies]
+        movies_with_status = [movie + (movie[0] in watched_ids,) for movie in movies]
 
-        unwatched = [m for m in movies_with_status if not m[5]]
-        watched = [m for m in movies_with_status if m[5]]
+        unwatched = [m for m in movies_with_status if not m[6]]
+        watched = [m for m in movies_with_status if m[6]]
 
         return render_template('mymovies.html', unwatched=unwatched, watched=watched)
     except Exception as e:

@@ -1,132 +1,89 @@
 {% extends "base.html" %}
 {% block title %}My Shows - TV Tracker{% endblock %}
-{% block head_extra %}    <style>
-    .show-status-icon {
-        font-size: 11px; color: var(--text-dim); margin-top: 2px;
-    }
-
-    /* ── Remove button — moved BELOW the card body, away from poster ── */
-    .card-remove-area {
-        padding: 6px 4px 4px;
-    }
-    .remove-link {
-        display: block; width: 100%;
-        padding: 12px; font-size: 13px; font-weight: 600;
-        color: #e74c3c;
-        background: rgba(231,76,60,.08);
-        border: 1px solid rgba(231,76,60,.25);
-        border-radius: var(--radius);
-        cursor: pointer;
-        transition: all var(--transition);
-        text-align: center;
-        opacity: 0.7;
-    }
-    .remove-link:hover {
-        opacity: 1;
-        background: rgba(231,76,60,.15);
-        border-color: #e74c3c;
-    }
-
-    .section-header { margin-top: 32px; }
-</style>
-{% endblock %}
 {% block content %}
+{% macro show_card(show, done) %}
+{% set status_map = {
+    'plan_to_watch': 'Plan to watch',
+    'watching': 'Watching',
+    'on_hold': 'On hold',
+    'dropped': 'Dropped',
+    'completed': 'Completed'
+} %}
+{% set label = status_map.get(show[5]) or ('Completed' if done else ('In progress' if show[7] and show[7] > 0 else 'Not started')) %}
+<li class="media-card">
+    <a class="media-poster" href="/show/{{ show[0] }}" aria-label="{{ show[1] }}">
+        {% if show[2] %}
+        <img src="https://image.tmdb.org/t/p/w342{{ show[2] }}" alt="" loading="lazy">
+        {% else %}
+        <span class="media-empty">No poster</span>
+        {% endif %}
+        <span class="media-badge{% if done %} done{% endif %}">{{ label }}</span>
+        <span class="media-rating">★ {{ "%.1f"|format(show[10]|float) if show[10] else "N/A" }}</span>
+        <span class="media-progress" aria-hidden="true">
+            <span style="width: {{ 100 if done else show[9] }}%;"></span>
+        </span>
+    </a>
+    <div class="media-body">
+        <div class="media-title">{{ show[1] }}</div>
+        <div class="media-sub">
+            {% if show[4] %}{{ show[4][:4] }} · {% endif %}{{ show[7] }}/{{ show[8] }} episodes{% if not done %} · {{ show[9] }}%{% endif %}
+        </div>
+    </div>
+    <div class="media-actions">
+        <a class="media-btn{% if not done %} primary{% endif %}" href="/show/{{ show[0] }}">
+            {% if done %}Open{% elif show[7] and show[7] > 0 %}Continue{% else %}Open{% endif %}
+        </a>
+        <form method="POST" action="/remove/{{ show[0] }}" onsubmit="return TVTracker.confirmAction('Remove this show?')">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="media-icon-btn" aria-label="Remove {{ show[1] }}" title="Remove">✕</button>
+        </form>
+    </div>
+</li>
+{% endmacro %}
 <div class="page-header">
     <h1>📺 My Shows</h1>
-    <div class="subtitle">All your tracked TV shows in one place</div>
+    <div class="subtitle">Everything you track, in one place</div>
 </div>
 
-{% if shows %}
-<div class="section-header">
-    <span>▶️ In Progress</span>
-    <span class="count">{{ shows|length }}</span>
-</div>
-<ul class="card-grid">
-{% for show in shows %}
-    <li class="card">
-        <a href="/show/{{ show[0] }}">
-            {% if show[2] %}
-            <img class="card-poster" src="https://image.tmdb.org/t/p/w342{{ show[2] }}" alt="{{ show[1] }}" loading="lazy">
-            {% else %}
-            <div class="card-poster-placeholder">No Poster</div>
-            {% endif %}
-        </a>
-        {% set status_icons = {'plan_to_watch':'📋','watching':'📺','on_hold':'⏸️','dropped':'🗑️','completed':'✅'} %}
-        {% if show[5] %}
-        <div class="card-badge">{{ status_icons.get(show[5], '') }} {{ show[5]|replace('_',' ')|title }}</div>
+<div data-tabs>
+    <div class="seg-tabs" role="tablist" aria-label="Show lists">
+        <button type="button" class="seg-tab active" role="tab" data-tab="watching"
+                aria-selected="true" aria-controls="panel-watching">
+            Watching <span class="seg-count">{{ shows|length }}</span>
+        </button>
+        <button type="button" class="seg-tab" role="tab" data-tab="completed"
+                aria-selected="false" aria-controls="panel-completed" tabindex="-1">
+            Completed <span class="seg-count">{{ completed|length }}</span>
+        </button>
+    </div>
+
+    <div class="tab-panel" id="panel-watching" data-panel="watching" role="tabpanel">
+        {% if shows %}
+        <ul class="media-grid">
+            {% for show in shows %}{{ show_card(show, false) }}{% endfor %}
+        </ul>
+        {% else %}
+        <div class="empty-state">
+            <div class="empty-icon">📺</div>
+            <p>Nothing in progress</p>
+            <p style="margin-top:4px;font-size:13px;color:var(--text-dim);">Search for a show and add it to start tracking.</p>
+            <a href="/" class="btn btn-primary" style="margin-top:16px;">Browse shows</a>
+        </div>
         {% endif %}
-        <div class="card-body">
-            <div class="card-title">{{ show[1] }}</div>
-            <div class="card-meta">
-                <span class="card-rating">★ {{ "%.1f"|format(show[10]|float) if show[10] else "N/A" }}</span>
-                <span class="card-year">{{ show[3] }}</span>
-            </div>
-            <div class="card-progress">
-                <div class="progress-bg">
-                    <div class="progress-fill" style="width: {{ show[9] }}%;"></div>
-                </div>
-                <div class="progress-text">{{ show[7] }}/{{ show[8] }} episodes • {{ show[9] }}%</div>
-            </div>
-        </div>
-        <div class="card-remove-area">
-            <form method="POST" action="/remove/{{ show[0] }}" onsubmit="return TVTracker.confirmAction('Remove this show?')">
-                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-                <button type="submit" class="remove-link">✕ Remove</button>
-            </form>
-        </div>
-    </li>
-{% endfor %}
-</ul>
-{% endif %}
+    </div>
 
-{% if completed %}
-<div class="section-header">
-    <span>✅ Completed</span>
-    <span class="count">{{ completed|length }}</span>
-</div>
-<ul class="card-grid">
-{% for show in completed %}
-    <li class="card">
-        <a href="/show/{{ show[0] }}">
-            {% if show[2] %}
-            <img class="card-poster" src="https://image.tmdb.org/t/p/w342{{ show[2] }}" alt="{{ show[1] }}" loading="lazy">
-            {% else %}
-            <div class="card-poster-placeholder">No Poster</div>
-            {% endif %}
-        </a>
-        {% set status_icons = {'plan_to_watch':'📋','watching':'📺','on_hold':'⏸️','dropped':'🗑️','completed':'✅'} %}
-        {% if show[5] %}
-        <div class="card-badge">{{ status_icons.get(show[5], '') }} {{ show[5]|replace('_',' ')|title }}</div>
+    <div class="tab-panel" id="panel-completed" data-panel="completed" role="tabpanel" hidden>
+        {% if completed %}
+        <ul class="media-grid">
+            {% for show in completed %}{{ show_card(show, true) }}{% endfor %}
+        </ul>
+        {% else %}
+        <div class="empty-state">
+            <div class="empty-icon">✅</div>
+            <p>No completed shows yet</p>
+            <p style="margin-top:4px;font-size:13px;color:var(--text-dim);">Finish a show and it moves here.</p>
+        </div>
         {% endif %}
-        <div class="card-body">
-            <div class="card-title">{{ show[1] }}</div>
-            <div class="card-meta">
-                <span class="card-rating">★ {{ "%.1f"|format(show[10]|float) if show[10] else "N/A" }}</span>
-            </div>
-            <div class="card-progress">
-                <div class="progress-bg">
-                    <div class="progress-fill" style="width: 100%;"></div>
-                </div>
-                <div class="progress-text">{{ show[7] }}/{{ show[8] }} episodes • Done!</div>
-            </div>
-        </div>
-        <div class="card-remove-area">
-            <form method="POST" action="/remove/{{ show[0] }}" onsubmit="return TVTracker.confirmAction('Remove this show?')">
-                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-                <button type="submit" class="remove-link">✕ Remove</button>
-            </form>
-        </div>
-    </li>
-{% endfor %}
-</ul>
-{% endif %}
-
-{% if not shows and not completed %}
-<div class="empty-state">
-    <div class="empty-icon">📺</div>
-    <p>No shows yet</p>
-    <p style="margin-top:4px;font-size:13px;color:var(--text-dim);">Search for shows and start tracking your progress!</p>
-    <a href="/"><button class="btn btn-primary">Browse Shows</button></a>
+    </div>
 </div>
-{% endif %}
 {% endblock %}

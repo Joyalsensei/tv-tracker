@@ -1,153 +1,96 @@
 {% extends "base.html" %}
 {% block title %}My Movies - TV Tracker{% endblock %}
-{% block head_extra %}    <style>
-    /* WCAG 2.5.8 / user mandate: 44px touch target */
-    .watch-btn-card {
-        display: block;
-        width: calc(100% - 8px);
-        margin: 6px auto 0;
-        padding: 12px 0;
-        background: var(--bg-elevated);
-        color: var(--text);
-        border: 1px solid var(--border-light);
-        border-radius: 6px;
-        cursor: pointer;
-        font-size: 13px;
-        transition: all var(--transition);
-    }
-    .watch-btn-card.watched {
-        background: var(--accent-green);
-        border-color: var(--accent-green);
-        color: white;
-    }
-    .watch-btn-card:hover { filter: brightness(1.15); }
-    .watch-btn-card:disabled { opacity: .6; cursor: not-allowed; }
-
-    /* ── Remove button — moved BELOW the card body, away from poster ── */
-    .card-remove-area {
-        padding: 4px 4px 2px;
-    }
-    .remove-link {
-        display: block; width: 100%;
-        padding: 12px; font-size: 13px; font-weight: 600;
-        color: #e74c3c;
-        background: rgba(231,76,60,.08);
-        border: 1px solid rgba(231,76,60,.25);
-        border-radius: var(--radius);
-        cursor: pointer;
-        transition: all var(--transition);
-        text-align: center;
-        opacity: 0.7;
-    }
-    .remove-link:hover {
-        opacity: 1;
-        background: rgba(231,76,60,.15);
-        border-color: #e74c3c;
-    }
-    .section-header { margin-top: 32px; }
-</style>
-{% endblock %}
 {% block content %}
+{% macro movie_card(movie, is_watched) %}
+<li class="media-card">
+    <a class="media-poster" href="/movie/{{ movie[0] }}" aria-label="{{ movie[1] }}">
+        {% if movie[2] %}
+        <img src="https://image.tmdb.org/t/p/w342{{ movie[2] }}" alt="" loading="lazy">
+        {% else %}
+        <span class="media-empty">No poster</span>
+        {% endif %}
+        <span class="media-badge{% if is_watched %} done{% endif %}">{{ 'Watched' if is_watched else 'To watch' }}</span>
+        <span class="media-rating">★ {{ "%.1f"|format(movie[5]|float) if movie[5] else "N/A" }}</span>
+        {% if is_watched %}
+        <span class="media-progress" aria-hidden="true"><span style="width: 100%;"></span></span>
+        {% endif %}
+    </a>
+    <div class="media-body">
+        <div class="media-title">{{ movie[1] }}</div>
+        <div class="media-sub">{% if movie[4] %}{{ movie[4][:4] }}{% endif %}{% if movie[4] %} · {% endif %}{{ 'Watched' if is_watched else 'Not watched' }}</div>
+    </div>
+    <div class="media-actions">
+        <button type="button" class="media-btn{% if is_watched %} done{% else %} primary{% endif %}"
+                aria-pressed="{{ 'true' if is_watched else 'false' }}"
+                aria-label="{{ movie[1] }}: {{ 'watched' if is_watched else 'not watched' }}"
+                onclick="toggleWatch({{ movie[0] }}, this)"
+                id="watch-btn-{{ movie[0] }}">
+            {{ '↺ Unwatch' if is_watched else '✓ Mark watched' }}
+        </button>
+        <form method="POST" action="/remove/{{ movie[0] }}" onsubmit="return TVTracker.confirmAction('Remove this movie?')">
+            <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="media-icon-btn" aria-label="Remove {{ movie[1] }}" title="Remove">✕</button>
+        </form>
+    </div>
+</li>
+{% endmacro %}
+
 <div class="page-header">
     <h1>🎬 My Movies</h1>
     <div class="subtitle">Your movie collection</div>
-    <p style="font-size:13px;color:var(--text-dim);margin-top:4px;">Click a movie to see details. Use the toggle button to mark as watched.</p>
 </div>
 
-{% if unwatched %}
-<div class="section-header">
-    <span>▶️ To Watch</span>
-    <span class="count">{{ unwatched|length }}</span>
-</div>
-<ul class="card-grid">
-{% for movie in unwatched %}
-    <li class="card">
-        <a href="/movie/{{ movie[0] }}">
-            {% if movie[2] %}
-            <img class="card-poster" src="https://image.tmdb.org/t/p/w342{{ movie[2] }}" alt="{{ movie[1] }}" loading="lazy">
-            {% else %}
-            <div class="card-poster-placeholder">No Poster</div>
-            {% endif %}
-        </a>
-        <div class="card-body">
-            <div class="card-title">{{ movie[1] }}</div>
-            <div class="card-meta">
-                <span class="card-rating">★ {{ "%.1f"|format(movie[6]|float) if movie[6] else "N/A" }}</span>
-            </div>
-            <button type="button" class="watch-btn-card"
-                    aria-pressed="false"
-                    aria-label="{{ movie[1] }}: not watched"
-                    onclick="toggleWatch({{ movie[0] }}, this)" id="watch-btn-{{ movie[0] }}">
-                Mark as Watched
-            </button>
-        </div>
-        <div class="card-remove-area">
-            <form method="POST" action="/remove/{{ movie[0] }}" onsubmit="return TVTracker.confirmAction('Remove this movie?')">
-                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-                <button type="submit" class="remove-link">✕ Remove</button>
-            </form>
-        </div>
-    </li>
-{% endfor %}
-</ul>
-{% endif %}
+<div data-tabs>
+    <div class="seg-tabs" role="tablist" aria-label="Movie lists">
+        <button type="button" class="seg-tab active" role="tab" data-tab="towatch"
+                aria-selected="true" aria-controls="panel-towatch">
+            To watch <span class="seg-count">{{ unwatched|length }}</span>
+        </button>
+        <button type="button" class="seg-tab" role="tab" data-tab="watched"
+                aria-selected="false" aria-controls="panel-watched" tabindex="-1">
+            Watched <span class="seg-count">{{ watched|length }}</span>
+        </button>
+    </div>
 
-{% if watched %}
-<div class="section-header">
-    <span>✅ Watched</span>
-    <span class="count">{{ watched|length }}</span>
-</div>
-<ul class="card-grid">
-{% for movie in watched %}
-    <li class="card">
-        <a href="/movie/{{ movie[0] }}">
-            {% if movie[2] %}
-            <img class="card-poster" src="https://image.tmdb.org/t/p/w342{{ movie[2] }}" alt="{{ movie[1] }}" loading="lazy">
-            {% else %}
-            <div class="card-poster-placeholder">No Poster</div>
-            {% endif %}
-        </a>
-        <div class="card-badge" style="background:rgba(46,204,113,.15);color:var(--accent-green);">✓ Watched</div>
-        <div class="card-body">
-            <div class="card-title">{{ movie[1] }}</div>
-            <div class="card-meta">
-                <span class="card-rating">★ {{ "%.1f"|format(movie[6]|float) if movie[6] else "N/A" }}</span>
-            </div>
-            <button type="button" class="watch-btn-card watched"
-                    aria-pressed="true"
-                    aria-label="{{ movie[1] }}: watched"
-                    onclick="toggleWatch({{ movie[0] }}, this)" id="watch-btn-{{ movie[0] }}">
-                ✓ Watched
-            </button>
+    <div class="tab-panel" id="panel-towatch" data-panel="towatch" role="tabpanel">
+        {% if unwatched %}
+        <ul class="media-grid">
+            {% for movie in unwatched %}{{ movie_card(movie, false) }}{% endfor %}
+        </ul>
+        {% else %}
+        <div class="empty-state">
+            <div class="empty-icon">🍿</div>
+            <p>Nothing to watch</p>
+            <p style="margin-top:4px;font-size:13px;color:var(--text-dim);">Search for a movie and add it to your list.</p>
+            <a href="/" class="btn btn-primary" style="margin-top:16px;">Browse movies</a>
         </div>
-        <div class="card-remove-area">
-            <form method="POST" action="/remove/{{ movie[0] }}" onsubmit="return TVTracker.confirmAction('Remove this movie?')">
-                <input type="hidden" name="_csrf_token" value="{{ csrf_token() }}">
-                <button type="submit" class="remove-link">✕ Remove</button>
-            </form>
-        </div>
-    </li>
-{% endfor %}
-</ul>
-{% endif %}
+        {% endif %}
+    </div>
 
-{% if not unwatched and not watched %}
-<div class="empty-state">
-    <div class="empty-icon">🎬</div>
-    <p>No movies yet</p>
-    <p style="margin-top:4px;font-size:13px;color:var(--text-dim);">Search for movies and add them to your collection!</p>
-    <a href="/"><button class="btn btn-primary">Browse Movies</button></a>
+    <div class="tab-panel" id="panel-watched" data-panel="watched" role="tabpanel" hidden>
+        {% if watched %}
+        <ul class="media-grid">
+            {% for movie in watched %}{{ movie_card(movie, true) }}{% endfor %}
+        </ul>
+        {% else %}
+        <div class="empty-state">
+            <div class="empty-icon">✅</div>
+            <p>No watched movies yet</p>
+            <p style="margin-top:4px;font-size:13px;color:var(--text-dim);">Mark a movie as watched and it moves here.</p>
+        </div>
+        {% endif %}
+    </div>
 </div>
-{% endif %}
 
 <script>
 function toggleWatch(movieId, btn) {
     // Optimistic update: flip immediately, revert on failure.
-    const wasWatched = btn.classList.contains('watched');
+    const wasWatched = btn.classList.contains('done');
     const applyState = (watched) => {
-        btn.classList.toggle('watched', watched);
+        btn.classList.toggle('done', watched);
+        btn.classList.toggle('primary', !watched);
         btn.setAttribute('aria-pressed', watched ? 'true' : 'false');
-        btn.textContent = watched ? '✓ Watched' : 'Mark as Watched';
+        btn.textContent = watched ? '↺ Unwatch' : '✓ Mark watched';
     };
     applyState(!wasWatched);
 
@@ -157,21 +100,20 @@ function toggleWatch(movieId, btn) {
             if (data.status === 'watched') {
                 applyState(true);
                 TVTracker.showToast('Movie marked as watched!', 'success');
-                // Reload page so movie moves to the correct section
-                setTimeout(() => location.reload(), 500);
+                // Reload so the card moves to the right tab (the tab is kept in the URL hash).
+                setTimeout(() => location.reload(), 400);
             } else if (data.status === 'unwatched') {
                 applyState(false);
                 TVTracker.showToast('Marked as unwatched.', 'info');
-                // Reload page so movie moves to the correct section
-                setTimeout(() => location.reload(), 500);
+                setTimeout(() => location.reload(), 400);
             } else {
                 applyState(wasWatched);
                 TVTracker.showToast(data.message || 'Could not update.', 'error');
             }
         })
-        .catch(err => {
+        .catch(() => {
             applyState(wasWatched);
-            console.error('Error toggling watch status:', err);
+            TVTracker.showToast('Could not update. Please try again.', 'error');
         });
 }
 </script>
