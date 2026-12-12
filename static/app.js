@@ -137,8 +137,237 @@
         }
     });
 
+    // ══════════════════════════════════════════════════════════════
+    //  Motion layer: scroll reveal, sticky bar, progress line, poster
+    //  fade, shelf arrows/drag, count-up, back-to-top.
+    //  Everything degrades to a static page without JS or with
+    //  prefers-reduced-motion: reduce.
+    // ══════════════════════════════════════════════════════════════
+    const reducedMotion = !!(window.matchMedia &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+    // 1 ── Scroll reveal
+    function initReveal() {
+        const targets = document.querySelectorAll(
+            '.page-header, .shelf, .section-header, .panel, .stat-card, .milestone-item, ' +
+            '.detail-hero, .detail-block, .card-grid > .card, .profile-header, .empty-state'
+        );
+        if (!targets.length) return;
+
+        if (reducedMotion || !('IntersectionObserver' in window)) {
+            targets.forEach(function (el) { el.classList.add('reveal', 'in'); });
+            return;
+        }
+
+        const io = new IntersectionObserver(function (entries) {
+            entries.forEach(function (entry) {
+                if (!entry.isIntersecting) return;
+                entry.target.classList.add('in');
+                io.unobserve(entry.target);
+            });
+        }, { rootMargin: '0px 0px -6% 0px', threshold: 0.05 });
+
+        targets.forEach(function (el, i) {
+            el.classList.add('reveal');
+            el.style.setProperty('--reveal-delay', (Math.min(i, 8) * 0.04).toFixed(3) + 's');
+            io.observe(el);
+        });
+    }
+
+    // 2 + 3 + 7 ── Sticky bar state, progress line, back-to-top
+    function initScrollUI() {
+        const bar = document.querySelector('.top-bar');
+        const progress = document.getElementById('scrollProgress');
+        const toTop = document.getElementById('toTop');
+        let ticking = false;
+
+        function update() {
+            const y = window.scrollY || document.documentElement.scrollTop || 0;
+            const max = document.documentElement.scrollHeight - window.innerHeight;
+            if (progress) {
+                progress.style.setProperty('--progress', max > 0 ? Math.min(y / max, 1).toFixed(4) : 0);
+            }
+            if (bar) bar.classList.toggle('scrolled', y > 8);
+            if (toTop) toTop.classList.toggle('show', y > 600);
+            ticking = false;
+        }
+
+        function onScroll() {
+            if (ticking) return;
+            ticking = true;
+            requestAnimationFrame(update);
+        }
+
+        window.addEventListener('scroll', onScroll, { passive: true });
+        window.addEventListener('resize', onScroll, { passive: true });
+        update();
+
+        if (toTop) {
+            toTop.addEventListener('click', function () {
+                window.scrollTo({ top: 0, behavior: reducedMotion ? 'auto' : 'smooth' });
+            });
+        }
+    }
+
+    // 4 ── Poster fade-in (only newly loaded images, never cached ones)
+    function initPosterFade() {
+        const main = document.getElementById('main-content');
+        if (!main) return;
+        main.querySelectorAll('img').forEach(function (img) {
+            if (img.classList.contains('fade-in')) return;
+            if (img.complete && img.naturalWidth) return;  // already painted: leave it
+            img.classList.add('fade-in');
+            img.addEventListener('load', function () { img.classList.add('loaded'); }, { once: true });
+            img.addEventListener('error', function () { img.classList.add('loaded'); }, { once: true });
+        });
+    }
+
+    // 5 ── Shelf arrows (mouse drag on desktop; native swipe on touch)
+    function initShelves() {
+        document.querySelectorAll('.shelf-scroll').forEach(function (track) {
+            const shelf = track.closest('.shelf');
+            const header = shelf ? shelf.querySelector('.shelf-header') : null;
+            let prevBtn = null;
+            let nextBtn = null;
+
+            if (header && !header.querySelector('.shelf-arrows')) {
+                const nav = document.createElement('div');
+                nav.className = 'shelf-arrows';
+                prevBtn = document.createElement('button');
+                nextBtn = document.createElement('button');
+                prevBtn.type = 'button';
+                nextBtn.type = 'button';
+                prevBtn.className = 'shelf-arrow';
+                nextBtn.className = 'shelf-arrow';
+                prevBtn.setAttribute('aria-label', 'Scroll shelf left');
+                nextBtn.setAttribute('aria-label', 'Scroll shelf right');
+                prevBtn.textContent = '\u2039';
+                nextBtn.textContent = '\u203A';
+                nav.appendChild(prevBtn);
+                nav.appendChild(nextBtn);
+                header.appendChild(nav);
+            }
+
+            function step() {
+                return Math.max(track.clientWidth * 0.8, 240);
+            }
+
+            function syncArrows() {
+                if (!prevBtn || !nextBtn) return;
+                const max = track.scrollWidth - track.clientWidth;
+                prevBtn.disabled = track.scrollLeft <= 4;
+                nextBtn.disabled = track.scrollLeft >= max - 4;
+            }
+
+            if (prevBtn) {
+                prevBtn.addEventListener('click', function () {
+                    track.scrollBy({ left: -step(), behavior: 'smooth' });
+                });
+            }
+            if (nextBtn) {
+                nextBtn.addEventListener('click', function () {
+                    track.scrollBy({ left: step(), behavior: 'smooth' });
+                });
+            }
+            track.addEventListener('scroll', syncArrows, { passive: true });
+            window.addEventListener('resize', syncArrows, { passive: true });
+            syncArrows();
+
+            // Mouse drag-to-scroll (touch uses the browser's own swipe)
+            let down = false;
+            let dragging = false;
+            let startX = 0;
+            let startLeft = 0;
+
+            track.addEventListener('pointerdown', function (e) {
+                if (e.pointerType !== 'mouse' || e.button !== 0) return;
+                down = true;
+                dragging = false;
+                startX = e.clientX;
+                startLeft = track.scrollLeft;
+            });
+
+            track.addEventListener('pointermove', function (e) {
+                if (!down) return;
+                const dx = e.clientX - startX;
+                if (!dragging && Math.abs(dx) < 8) return;
+                dragging = true;
+                track.classList.add('dragging');
+                track.scrollLeft = startLeft - dx;
+            });
+
+            function endDrag() {
+                down = false;
+                track.classList.remove('dragging');
+                syncArrows();
+            }
+            track.addEventListener('pointerup', endDrag);
+            track.addEventListener('pointercancel', endDrag);
+            track.addEventListener('pointerleave', endDrag);
+
+            // A drag must not count as a click on the card underneath
+            track.addEventListener('click', function (e) {
+                if (!dragging) return;
+                e.preventDefault();
+                e.stopPropagation();
+                dragging = false;
+            }, true);
+        });
+    }
+
+    // 6 ── Count-up numbers for the profile stats
+    function initCountUp() {
+        const numbers = document.querySelectorAll('.stat-number');
+        if (!numbers.length || reducedMotion || !('IntersectionObserver' in window)) return;
+
+        function animate(el) {
+            const raw = el.textContent.trim();
+            const match = raw.match(/^([\d.,]+)(.*)$/);
+            if (!match) return;
+            const target = parseFloat(match[1].replace(/,/g, ''));
+            if (!isFinite(target) || target <= 0) return;
+            const suffix = match[2] || '';
+            const decimals = (match[1].split('.')[1] || '').length;
+            const start = performance.now();
+            const duration = 900;
+
+            function frame(now) {
+                const t = Math.min((now - start) / duration, 1);
+                const eased = 1 - Math.pow(1 - t, 3);
+                el.textContent = (target * eased).toFixed(decimals) + suffix;
+                if (t < 1) requestAnimationFrame(frame);
+                else el.textContent = raw;
+            }
+            requestAnimationFrame(frame);
+        }
+
+        const io = new IntersectionObserver(function (entries) {
+            entries.forEach(function (entry) {
+                if (!entry.isIntersecting) return;
+                animate(entry.target);
+                io.unobserve(entry.target);
+            });
+        }, { threshold: 0.4 });
+        numbers.forEach(function (n) { io.observe(n); });
+    }
+
+    function initMotion() {
+        initReveal();
+        initScrollUI();
+        initPosterFade();
+        initShelves();
+        initCountUp();
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initMotion);
+    } else {
+        initMotion();
+    }
+
     window.TVTracker = {
         showToast: showToast,
+        refreshShelves: initShelves,
         confirmAction: confirmAction,
         celebrate: celebrate,
         csrfPost: csrfPost,

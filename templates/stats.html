@@ -4,24 +4,67 @@
 <style>
     /* ── Profile header ── */
     .profile-header {
-        display: flex; align-items: center; gap: 20px; flex-wrap: wrap;
-        background: var(--bg-card); border: 1px solid var(--border);
-        border-radius: var(--radius-lg); padding: 24px; margin-bottom: 24px;
+        position: relative; overflow: hidden;
+        display: flex; align-items: center; gap: 22px; flex-wrap: wrap;
+        background: linear-gradient(135deg, #1d1416 0%, var(--bg-card) 55%);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg); padding: 26px; margin-bottom: 20px;
+    }
+    .profile-header::after {
+        content: ''; position: absolute; right: -60px; top: -60px;
+        width: 220px; height: 220px; border-radius: 50%;
+        background: radial-gradient(circle, rgba(229,9,20,.28), transparent 70%);
+        pointer-events: none;
     }
     .profile-avatar {
-        width: 72px; height: 72px; border-radius: 50%;
+        width: 84px; height: 84px; border-radius: 50%; flex-shrink: 0;
         background: linear-gradient(135deg, var(--accent), #ff5c66);
-        color: #fff; font-size: 30px; font-weight: 800;
+        color: #fff; font-size: 34px; font-weight: 800;
         display: flex; align-items: center; justify-content: center;
-        flex-shrink: 0;
+        box-shadow: 0 10px 30px rgba(229,9,20,.35);
     }
-    .profile-meta h1 { font-size: 26px; font-weight: 800; }
-    .profile-meta .sub { color: var(--text-secondary); font-size: 14px; margin-top: 2px; }
+    .profile-meta { flex: 1; min-width: 220px; }
+    .profile-eyebrow {
+        font-size: 11px; letter-spacing: 1.4px; text-transform: uppercase;
+        color: var(--text-dim); margin-bottom: 4px; font-weight: 700;
+    }
+    .profile-meta h1 { font-size: 27px; font-weight: 800; line-height: 1.2; }
+    .profile-meta .sub { color: var(--text-secondary); font-size: 13px; margin-top: 4px; }
+    .profile-chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+    .profile-chip {
+        display: inline-flex; align-items: center; gap: 6px;
+        font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 999px;
+        background: rgba(255,255,255,.06); border: 1px solid var(--border);
+        color: var(--text-secondary);
+    }
+    .profile-chip strong { color: var(--text); }
+
+    /* ── Stat cards ── */
+    .stat-grid {
+        display: grid; grid-template-columns: repeat(3, 1fr);
+        gap: 12px; margin-bottom: 24px;
+    }
+    .stat-card {
+        position: relative; text-align: left; padding: 18px;
+        background: var(--bg-card); border: 1px solid var(--border);
+        border-radius: var(--radius-lg); transition: all var(--transition);
+    }
+    .stat-card:hover { border-color: var(--border-light); transform: translateY(-2px); }
+    .stat-card .stat-icon { font-size: 18px; opacity: .9; }
+    .stat-card .stat-number {
+        font-size: 30px; font-weight: 800; color: var(--text);
+        line-height: 1.2; margin-top: 6px; letter-spacing: -.5px;
+    }
+    .stat-card .stat-number.accent { color: var(--accent-text); }
+    .stat-card .stat-label {
+        font-size: 11px; color: var(--text-secondary);
+        text-transform: uppercase; letter-spacing: .7px; margin-top: 2px;
+    }
+
+    .stats-two-col { display: grid; grid-template-columns: 1fr; gap: 0; }
 
     /* ── Activity heatmap (GitHub style) ── */
-    .heatmap {
-        display: flex; gap: 3px; overflow-x: auto; padding-bottom: 8px;
-    }
+    .heatmap { display: flex; gap: 3px; overflow-x: auto; padding-bottom: 8px; }
     .hm-col { display: flex; flex-direction: column; gap: 3px; }
     .hm-cell {
         width: 12px; height: 12px; border-radius: 3px;
@@ -36,81 +79,98 @@
     .hm-legend { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-dim); margin-top: 8px; }
 
     .genre-bar { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
-    .genre-bar .genre-name { width: 140px; font-size: 13px; text-align: right; color: var(--text-secondary); flex-shrink: 0; }
-    .genre-bar .genre-bar-bg {
-        flex: 1; height: 20px; background: var(--border);
-        border-radius: 4px; overflow: hidden;
-    }
+    .genre-bar .genre-name { width: 130px; font-size: 13px; text-align: right; color: var(--text-secondary); flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .genre-bar .genre-bar-bg { flex: 1; height: 18px; background: var(--border); border-radius: 4px; overflow: hidden; }
     .genre-bar .genre-bar-fill {
         height: 100%; background: linear-gradient(90deg, var(--accent), #e74c3c);
         border-radius: 4px; transition: width .6s ease;
     }
     .genre-bar .genre-count { width: 30px; font-size: 13px; font-weight: 600; color: var(--text); flex-shrink: 0; }
 
-    .month-chart { display: flex; align-items: flex-end; gap: 6px; height: 120px; margin-top: 16px; }
-    .month-bar { flex: 1; display: flex; flex-direction: column; align-items: center; transition: all var(--transition); }
-    .month-bar:hover { transform: scaleY(1.02); }
+    .month-chart { display: flex; align-items: flex-end; gap: 6px; height: 130px; margin-top: 8px; }
+    .month-bar { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; }
     .month-bar .bar { width: 100%; border-radius: 4px 4px 0 0; transition: height .5s ease; min-height: 4px; }
-    .month-bar .bar-label { font-size: 10px; color: var(--text-dim); margin-top: 4px; white-space: nowrap; }
+    .month-bar .bar-label { font-size: 10px; color: var(--text-dim); margin-top: 6px; white-space: nowrap; }
 
     /* ── Rating distribution ── */
     .rating-bar { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
-    .rating-bar .rating-label { width: 40px; font-size: 13px; color: var(--text-secondary); text-align: right; flex-shrink: 0; }
-    .rating-bar .rating-bar-bg { flex: 1; height: 16px; background: var(--border); border-radius: 4px; overflow: hidden; }
+    .rating-bar .rating-label { width: 42px; font-size: 13px; color: var(--text-secondary); text-align: right; flex-shrink: 0; }
+    .rating-bar .rating-bar-bg { flex: 1; height: 14px; background: var(--border); border-radius: 4px; overflow: hidden; }
     .rating-bar .rating-bar-fill { height: 100%; background: linear-gradient(90deg, var(--accent-yellow), #f39c12); border-radius: 4px; transition: width .6s ease; }
-    .rating-bar .rating-count { width: 40px; font-size: 13px; font-weight: 600; flex-shrink: 0; }
+    .rating-bar .rating-count { width: 34px; font-size: 13px; font-weight: 600; flex-shrink: 0; }
 
     /* ── Milestones ── */
-    .milestone-list { display: flex; flex-direction: column; gap: 10px; }
+    .milestone-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
     .milestone-item {
         display: flex; align-items: center; gap: 12px;
         background: var(--bg-card); border: 1px solid var(--border);
         border-radius: var(--radius); padding: 12px 16px;
     }
-    .milestone-item .m-icon { font-size: 22px; }
-    .milestone-item .m-text { font-size: 14px; color: var(--text); }
+    .milestone-item .m-icon { font-size: 20px; }
+    .milestone-item .m-text { font-size: 13px; color: var(--text-secondary); line-height: 1.4; }
 
-    .panel { background: var(--bg-card); border-radius: var(--radius-lg); padding: 20px; border: 1px solid var(--border); margin-bottom: 24px; }
+    .panel {
+        background: var(--bg-card); border-radius: var(--radius-lg);
+        padding: 18px; border: 1px solid var(--border); margin-bottom: 24px;
+    }
+    .section-header { margin-top: 8px; }
+
+    @media (max-width: 900px) {
+        .stat-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 768px) {
+        .profile-header { padding: 18px; gap: 16px; }
+        .profile-avatar { width: 64px; height: 64px; font-size: 26px; }
+        .profile-meta h1 { font-size: 22px; }
+        .genre-bar .genre-name { width: 96px; font-size: 12px; }
+    }
 </style>
 {% endblock %}
 {% block content %}
-<div class="page-header">
-    <h1>📊 Profile & Stats</h1>
-    <div class="subtitle">Personal viewing insights — computed from your watch history</div>
-</div>
-
 <div class="profile-header">
     <div class="profile-avatar" aria-hidden="true">{{ username[0]|upper }}</div>
     <div class="profile-meta">
+        <div class="profile-eyebrow">Profile</div>
         <h1>{{ username }}</h1>
-        <div class="sub">Member since {{ member_since if member_since else "—" }} • {{ total_tv_shows }} shows tracked</div>
+        <div class="sub">Member since {{ member_since if member_since else "—" }}</div>
+        <div class="profile-chips">
+            <span class="profile-chip">📺 <strong>{{ total_tv_shows }}</strong> shows tracked</span>
+            <span class="profile-chip">✅ <strong>{{ completion_rate }}%</strong> completed</span>
+            <span class="profile-chip">🔥 best streak <strong>{{ longest_streak }}d</strong></span>
+        </div>
     </div>
 </div>
 
 <div class="stat-grid">
     <div class="stat-card">
-        <div class="stat-number">{{ total_episodes }}</div>
-        <div class="stat-label">Episodes Watched</div>
+        <div class="stat-icon" aria-hidden="true">🎬</div>
+        <div class="stat-number accent">{{ total_episodes }}</div>
+        <div class="stat-label">Episodes watched</div>
     </div>
     <div class="stat-card">
+        <div class="stat-icon" aria-hidden="true">🍿</div>
         <div class="stat-number">{{ total_movies }}</div>
-        <div class="stat-label">Movies Watched</div>
+        <div class="stat-label">Movies watched</div>
     </div>
     <div class="stat-card">
+        <div class="stat-icon" aria-hidden="true">🏆</div>
         <div class="stat-number">{{ completed_shows }}</div>
-        <div class="stat-label">Series Completed</div>
+        <div class="stat-label">Series completed</div>
     </div>
     <div class="stat-card">
+        <div class="stat-icon" aria-hidden="true">⏱</div>
         <div class="stat-number">{{ total_hours }}h</div>
-        <div class="stat-label">Watch Time</div>
+        <div class="stat-label">Watch time</div>
     </div>
     <div class="stat-card">
+        <div class="stat-icon" aria-hidden="true">⭐</div>
         <div class="stat-number">{{ avg_rating if avg_rating else "—" }}</div>
-        <div class="stat-label">Avg Rating</div>
+        <div class="stat-label">Avg rating</div>
     </div>
     <div class="stat-card">
-        <div class="stat-number">{{ current_streak }}d</div>
-        <div class="stat-label">Current Streak</div>
+        <div class="stat-icon" aria-hidden="true">🔥</div>
+        <div class="stat-number{% if current_streak >= 3 %} accent{% endif %}">{{ current_streak }}d</div>
+        <div class="stat-label">Current streak</div>
     </div>
 </div>
 
@@ -127,7 +187,7 @@
 {% endif %}
 
 {% if heatmap_weeks %}
-<div class="section-header" style="margin-top:32px;"><span>🔥 Activity Heatmap</span></div>
+<div class="section-header" style="margin-top:28px;"><span>🔥 Activity</span></div>
 <div class="panel">
     <div class="heatmap" role="img" aria-label="Watch activity for the last 52 weeks">
         {% for week in heatmap_weeks %}
@@ -151,13 +211,13 @@
 {% endif %}
 
 {% if monthly_episodes %}
-<div class="section-header"><span>📈 Monthly Activity</span></div>
+<div class="section-header"><span>📈 Monthly activity</span></div>
 <div class="panel">
     <div class="month-chart">
         {% for m in monthly_episodes %}
         {% set pct = ((m.count / monthly_episodes_max) * 100)|round|int %}
         <div class="month-bar" title="{{ m.month }}: {{ m.count }} watched">
-            <div class="bar" style="height:{{ pct }}%;background:linear-gradient(180deg,var(--accent),rgba(229,9,20,.4));"></div>
+            <div class="bar" style="height:{{ pct }}%;background:linear-gradient(180deg,var(--accent),rgba(229,9,20,.35));"></div>
             <span class="bar-label">{{ m.month[5:7] }}/{{ m.month[2:4] }}</span>
         </div>
         {% endfor %}
@@ -165,7 +225,7 @@
 </div>
 {% endif %}
 
-<div class="section-header"><span>🎭 Top Genres</span></div>
+<div class="section-header"><span>🎭 Top genres</span></div>
 <div class="panel">
     {% if genre_data %}
     {% for gname, gcount in genre_data %}
@@ -183,7 +243,7 @@
     {% endif %}
 </div>
 
-<div class="section-header"><span>⭐ Ratings Distribution</span></div>
+<div class="section-header"><span>⭐ Ratings distribution</span></div>
 <div class="panel">
     {% if rating_buckets %}
     {% set max_bucket = rating_buckets|max(attribute='count') %}

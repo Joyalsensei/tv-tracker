@@ -326,6 +326,12 @@ def login_required(f):
 SEASON_CACHE_TTL = 3600  # 1 hour cache for season-level data
 
 
+# My Shows: remember when each airing show's episode total was refreshed,
+# so a page load does not crawl every season again (in-memory, per process).
+_my_shows_refreshed = {}
+MY_SHOWS_REFRESH_SECONDS = 3600
+
+
 def get_season_episode_count(show_id, season_number):
     """Get the ACTUAL number of episodes in a season by fetching the season endpoint.
     Cached for SEASON_CACHE_TTL seconds because the season endpoint returns
@@ -451,6 +457,36 @@ def _update_cached_total_episodes(show_id, user_id):
 
 # ── Helper: build poster / backdrop URLs ────────────────────────────
 TMDB_IMG_BASE = "https://image.tmdb.org/t/p"
+
+
+# ── Helpers: providers + "more like this" ───────────────────────────
+def _pick_watch_providers(providers):
+    """Return the flatrate provider list for India, else the US."""
+    if not providers:
+        return []
+    results = providers.get("results") or {}
+    for country in ("IN", "US"):
+        flatrate = (results.get(country) or {}).get("flatrate") or []
+        if flatrate:
+            return flatrate
+    return []
+
+
+def _merge_like_this(*groups, exclude_id=None, limit=12):
+    """Merge recommendation + similar lists, drop duplicates, best rated first."""
+    seen, items = set(), []
+    for group in groups:
+        for item in group or []:
+            tid = item.get("id")
+            if not tid or tid == exclude_id or tid in seen:
+                continue
+            seen.add(tid)
+            items.append(item)
+    items.sort(
+        key=lambda i: (float(i.get("vote_average") or 0), float(i.get("popularity") or 0)),
+        reverse=True,
+    )
+    return items[:limit]
 
 
 # ═══════════════════════════════════════════════════════════════════
@@ -863,70 +899,76 @@ def add_movie(movie_id):
 @app.route('/myshows')
 @login_required
 def my_shows():
+    """My Shows list.
+
+    🐛 PERF FIX (2nd pass):
+      - ONE grouped query for watched counts (was N+1)
+      - ONE grouped query for totals/ratings (was one SELECT per show)
+      - TMDB totals are refreshed at most once an hour per airing show
+        (was a full season crawl for every airing show on EVERY load)
+    """
     try:
         conn = get_conn()
         try:
             cursor = conn.cursor()
-            exe(cursor, '''
+            exe(cursor, """
                 SELECT tmdb_id, name, poster_path, status, first_air_date,
                        COALESCE(user_status, ''), last_watched_at
                 FROM shows WHERE user_id=? AND status != 'Movie'
-            ''', (session['user_id'],))
+            """, (session['user_id'],))
             shows = cursor.fetchall()
 
-            # 🐛 PERF FIX: fetch ALL watched counts in ONE grouped query (was N+1)
-            exe(cursor, '''
+            exe(cursor, """
                 SELECT show_tmdb_id, COUNT(*) FROM watched_episodes
                 WHERE user_id=? AND season_number != 0
                 GROUP BY show_tmdb_id
-            ''', (session['user_id'],))
+            """, (session['user_id'],))
             watched_map = {row[0]: row[1] for row in cursor.fetchall()}
 
+            exe(cursor, """
+                SELECT tmdb_id, COALESCE(total_episodes, 0), COALESCE(rating, 0)
+                FROM shows WHERE user_id=? AND status != 'Movie'
+            """, (session['user_id'],))
+            meta = {row[0]: (row[1], row[2]) for row in cursor.fetchall()}
+
             shows_with_progress = []
+            now = time.time()
             for show_row in shows:
                 show_id = show_row[0]
-                watched_count = watched_map.get(show_id, 0)
-
-                # Get cached total_episodes + stored rating from the DB (rating is
-                # captured at add time; totals update after every mark operation).
-                # 🐛 PERF FIX: no per-show TMDB call — the TMDB status is already
-                # stored in the status column, so only ONGOING shows hit TMDB
-                # (and only to refresh their episode totals).
-                exe(cursor, 'SELECT total_episodes, COALESCE(rating,0) FROM shows WHERE tmdb_id=? AND user_id=?',
-                    (show_id, session['user_id']))
-                row = cursor.fetchone()
-                total_episodes = row[0] if row else 0
-                rating = row[1] if row else 0
                 tmdb_status = show_row[3]
-                if total_episodes == 0 or tmdb_status == 'Returning Series':
-                    fresh_total, _ = get_show_episode_count(show_id)
-                    if fresh_total > 0:
-                        total_episodes = fresh_total
-                        exe(cursor, 'UPDATE shows SET total_episodes=? WHERE tmdb_id=? AND user_id=?',
-                            (fresh_total, show_id, session['user_id']))
+                watched_count = watched_map.get(show_id, 0)
+                total_episodes, rating = meta.get(show_id, (0, 0))
 
-                # 🐛 FIX: Clamp percentage to 100% max (prevent overflow from incorrect data)
+                # Refresh an airing show's total at most once an hour.
+                if total_episodes == 0 or tmdb_status == 'Returning Series':
+                    last = _my_shows_refreshed.get(show_id, 0)
+                    if total_episodes == 0 or now - last > MY_SHOWS_REFRESH_SECONDS:
+                        fresh_total, _ = get_show_episode_count(show_id)
+                        _my_shows_refreshed[show_id] = now
+                        if fresh_total > 0 and fresh_total != total_episodes:
+                            total_episodes = fresh_total
+                            exe(cursor, 'UPDATE shows SET total_episodes=? WHERE tmdb_id=? AND user_id=?',
+                                (fresh_total, show_id, session['user_id']))
+
                 if total_episodes > 0:
                     percent = min(int((watched_count / total_episodes) * 100), 100)
                 else:
                     percent = 0
 
-                # show_row[5] = user_status, show_row[6] = last_watched_at
+                # Tuple indices stay 7..10 — myshows.html depends on them.
                 shows_with_progress.append(show_row + (watched_count, total_episodes, percent, rating))
 
-            # Persist any total_episodes updates for ongoing shows
             conn.commit()
         finally:
             conn.close()
 
-        # Sort: most recently watched first (new shows without activity go last)
-        # Tuple indices: [0-4]=show_row, [5]=user_status, [6]=last_watched_at,
-        #                [7]=watched_count, [8]=total_episodes, [9]=percent, [10]=rating
+        # Most recently watched first (shows without activity go last)
         shows_with_progress.sort(key=lambda s: s[6] or '', reverse=True)
 
-        # Apply user-defined status overrides (s[9] = percent, s[5] = user_status)
-        in_progress = [s for s in shows_with_progress if s[9] < 100 or s[5] in ('watching', 'on_hold', 'plan_to_watch')]
-        completed = [s for s in shows_with_progress if s[9] >= 100 and s[5] not in ('watching', 'on_hold', 'plan_to_watch')]
+        in_progress = [s for s in shows_with_progress
+                       if s[9] < 100 or s[5] in ('watching', 'on_hold', 'plan_to_watch')]
+        completed = [s for s in shows_with_progress
+                     if s[9] >= 100 and s[5] not in ('watching', 'on_hold', 'plan_to_watch')]
 
         return render_template('myshows.html', shows=in_progress, completed=completed)
     except Exception as e:
@@ -946,23 +988,23 @@ def my_movies():
         conn = get_conn()
         try:
             cursor = conn.cursor()
-            exe(cursor, '''
-                SELECT tmdb_id, name, poster_path, status, first_air_date 
+            exe(cursor, """
+                SELECT tmdb_id, name, poster_path, status, first_air_date
                 FROM shows WHERE user_id=? AND status = 'Movie'
-            ''', (session['user_id'],))
+            """, (session['user_id'],))
             movies = cursor.fetchall()
 
-            movies_with_status = []
-            for movie in movies:
-                exe(cursor, 'SELECT movie_tmdb_id FROM watched_movies WHERE movie_tmdb_id=? AND user_id=?', (movie[0], session['user_id']))
-                watched = cursor.fetchone() is not None
-                movies_with_status.append(movie + (watched, 0))
+            # 🐛 PERF FIX: one query for all watched ids (was one per movie).
+            exe(cursor, "SELECT movie_tmdb_id FROM watched_movies WHERE user_id=?",
+                (session['user_id'],))
+            watched_ids = {row[0] for row in cursor.fetchall()}
         finally:
             conn.close()
 
-        # Separate into watched and unwatched lists
-        unwatched = [m for m in movies_with_status if not m[5]]  # watched=False
-        watched = [m for m in movies_with_status if m[5]]  # watched=True
+        movies_with_status = [movie + (movie[0] in watched_ids, 0) for movie in movies]
+
+        unwatched = [m for m in movies_with_status if not m[5]]
+        watched = [m for m in movies_with_status if m[5]]
 
         return render_template('mymovies.html', unwatched=unwatched, watched=watched)
     except Exception as e:
@@ -984,7 +1026,19 @@ def movie_detail(movie_id):
     """
     try:
         movie_url = f"https://api.themoviedb.org/3/movie/{movie_id}"
-        movie_data = tmdb_get(movie_url, {"api_key": API_KEY, "append_to_response": "recommendations,similar,videos"})
+        movie_params = {"api_key": API_KEY,
+                        "append_to_response": "recommendations,similar,videos,credits"}
+
+        # 🐛 PERF FIX: detail + providers in parallel (was sequential).
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            movie_fut = pool.submit(tmdb_get, movie_url, movie_params)
+            prov_fut = pool.submit(
+                tmdb_get,
+                f"https://api.themoviedb.org/3/movie/{movie_id}/watch/providers",
+                {"api_key": API_KEY},
+            )
+            movie_data = movie_fut.result()
+            providers = prov_fut.result()
 
         if not movie_data or not movie_data.get("title"):
             flash("Couldn't load movie details.", "error")
@@ -993,34 +1047,29 @@ def movie_detail(movie_id):
         conn = get_conn()
         try:
             cursor = conn.cursor()
-            exe(cursor, 'SELECT movie_tmdb_id FROM watched_movies WHERE movie_tmdb_id=? AND user_id=?', (movie_id, session['user_id']))
+            exe(cursor, 'SELECT movie_tmdb_id FROM watched_movies WHERE movie_tmdb_id=? AND user_id=?',
+                (movie_id, session['user_id']))
             is_watched = cursor.fetchone() is not None
         finally:
             conn.close()
 
-        providers = tmdb_get(
-            f"https://api.themoviedb.org/3/movie/{movie_id}/watch/providers",
-            {"api_key": API_KEY}
+        merged = _merge_like_this(
+            (movie_data.get("recommendations") or {}).get("results", []),
+            (movie_data.get("similar") or {}).get("results", []),
+            exclude_id=movie_id,
+            limit=24,
         )
-        watch_providers = []
-        if providers:
-            results = providers.get("results", {})
-            for country in ["IN", "US"]:
-                region = results.get(country, {})
-                if region:
-                    flatrate = region.get("flatrate", [])
-                    watch_providers = [p for p in flatrate]
-                    break
 
         return render_template(
             'movie_detail.html',
             movie=movie_data,
             is_watched=is_watched,
-            watch_providers=watch_providers,
+            watch_providers=_pick_watch_providers(providers),
             rating=movie_data.get("vote_average", 0),
             vote_count=movie_data.get("vote_count", 0),
-            recommendations=(movie_data.get("recommendations") or {}).get("results", [])[:10],
-            similar=(movie_data.get("similar") or {}).get("results", [])[:10],
+            you_might_like=merged[:12],
+            similar=merged[12:24],
+            cast=(movie_data.get("credits") or {}).get("cast", [])[:12],
         )
     except Exception as e:
         logger.error(f"MOVIE DETAIL ERROR ({movie_id}): {e}")
@@ -1074,85 +1123,110 @@ def remove_show(show_id):
 @login_required
 def show_detail(show_id):
     try:
-        params = {"api_key": API_KEY, "append_to_response": "recommendations,similar"}
+        tv_url = f"https://api.themoviedb.org/3/tv/{show_id}"
+        tv_params = {"api_key": API_KEY,
+                     "append_to_response": "recommendations,similar,videos,credits"}
+        prov_url = f"https://api.themoviedb.org/3/tv/{show_id}/watch/providers"
 
-        # Try TV show first
-        url = f"https://api.themoviedb.org/3/tv/{show_id}"
-        show = tmdb_get(url, {**params, "append_to_response": "recommendations,similar,videos"})
+        # 🐛 PERF FIX: the show and its providers are independent requests.
+        # Fetch both at the same time (was two sequential TMDB round trips).
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            show_fut = pool.submit(tmdb_get, tv_url, tv_params)
+            prov_fut = pool.submit(tmdb_get, prov_url, {"api_key": API_KEY})
+            show = show_fut.result()
+            tv_providers = prov_fut.result()
 
         if show and show.get("seasons") is not None:
-            providers = tmdb_get(
-                f"https://api.themoviedb.org/3/tv/{show_id}/watch/providers",
-                {"api_key": API_KEY}
-            )
-            watch_providers = []
-            if providers:
-                results = providers.get("results", {})
-                for country in ["IN", "US"]:
-                    region = results.get(country, {})
-                    if region:
-                        flatrate = region.get("flatrate", [])
-                        watch_providers = [p for p in flatrate]
-                        break
-
             conn = get_conn()
             try:
                 cursor = conn.cursor()
-                exe(cursor, 'SELECT tmdb_id, COALESCE(user_status, \'\') FROM shows WHERE tmdb_id=? AND user_id=?', (show_id, session['user_id']))
+                exe(cursor, "SELECT tmdb_id, COALESCE(user_status, ''), COALESCE(total_episodes, 0) "
+                            "FROM shows WHERE tmdb_id=? AND user_id=?",
+                    (show_id, session['user_id']))
                 row = cursor.fetchone()
                 is_in_shows = row is not None
                 user_status = row[1] if row else ''
+                tracked_total = row[2] if row else 0
+                exe(cursor, """SELECT COUNT(*) FROM watched_episodes
+                               WHERE show_tmdb_id=? AND user_id=? AND season_number != 0""",
+                    (show_id, session['user_id']))
+                watched_total = cursor.fetchone()[0]
             finally:
                 conn.close()
+
+            total_episodes = tracked_total or sum(
+                int(s.get("episode_count") or 0)
+                for s in show.get("seasons", [])
+                if s.get("season_number", 0) > 0
+            )
+            progress_percent = (
+                min(int(round(watched_total * 100 / total_episodes)), 100) if total_episodes else 0
+            )
+
+            merged = _merge_like_this(
+                (show.get("recommendations") or {}).get("results", []),
+                (show.get("similar") or {}).get("results", []),
+                exclude_id=show_id,
+                limit=24,
+            )
 
             return render_template(
                 'show_detail.html',
                 show=show,
-                watch_providers=watch_providers,
+                watch_providers=_pick_watch_providers(tv_providers),
                 rating=show.get("vote_average", 0),
                 vote_count=show.get("vote_count", 0),
-                recommendations=(show.get("recommendations") or {}).get("results", [])[:10],
-                similar=(show.get("similar") or {}).get("results", [])[:10],
+                you_might_like=merged[:12],
+                similar=merged[12:24],
+                cast=(show.get("credits") or {}).get("cast", [])[:12],
                 is_in_shows=is_in_shows,
                 user_status=user_status,
+                watched_total=watched_total,
+                total_episodes=total_episodes,
+                progress_percent=progress_percent,
             )
 
-        # Try movie
+        # Try movie (TMDB ids are not unique across TV and movies)
         movie_url = f"https://api.themoviedb.org/3/movie/{show_id}"
-        movie_data = tmdb_get(movie_url, {"api_key": API_KEY, "append_to_response": "recommendations,similar,videos"})
+        movie_params = {"api_key": API_KEY,
+                        "append_to_response": "recommendations,similar,videos,credits"}
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            movie_fut = pool.submit(tmdb_get, movie_url, movie_params)
+            prov_fut = pool.submit(
+                tmdb_get,
+                f"https://api.themoviedb.org/3/movie/{show_id}/watch/providers",
+                {"api_key": API_KEY},
+            )
+            movie_data = movie_fut.result()
+            movie_providers = prov_fut.result()
 
         if movie_data and movie_data.get("title"):
             conn = get_conn()
             try:
                 cursor = conn.cursor()
-                exe(cursor, 'SELECT movie_tmdb_id FROM watched_movies WHERE movie_tmdb_id=? AND user_id=?', (show_id, session['user_id']))
+                exe(cursor, 'SELECT movie_tmdb_id FROM watched_movies WHERE movie_tmdb_id=? AND user_id=?',
+                    (show_id, session['user_id']))
                 is_watched = cursor.fetchone() is not None
             finally:
                 conn.close()
 
-            providers = tmdb_get(
-                f"https://api.themoviedb.org/3/movie/{show_id}/watch/providers",
-                {"api_key": API_KEY}
+            merged = _merge_like_this(
+                (movie_data.get("recommendations") or {}).get("results", []),
+                (movie_data.get("similar") or {}).get("results", []),
+                exclude_id=show_id,
+                limit=24,
             )
-            watch_providers = []
-            if providers:
-                results = providers.get("results", {})
-                for country in ["IN", "US"]:
-                    region = results.get(country, {})
-                    if region:
-                        flatrate = region.get("flatrate", [])
-                        watch_providers = [p for p in flatrate]
-                        break
 
             return render_template(
                 'movie_detail.html',
                 movie=movie_data,
                 is_watched=is_watched,
-                watch_providers=watch_providers,
+                watch_providers=_pick_watch_providers(movie_providers),
                 rating=movie_data.get("vote_average", 0),
                 vote_count=movie_data.get("vote_count", 0),
-                recommendations=(movie_data.get("recommendations") or {}).get("results", [])[:10],
-                similar=(movie_data.get("similar") or {}).get("results", [])[:10],
+                you_might_like=merged[:12],
+                similar=merged[12:24],
+                cast=(movie_data.get("credits") or {}).get("cast", [])[:12],
             )
 
         flash("Couldn't load details.", "error")
@@ -1281,6 +1355,66 @@ def api_season_episodes(show_id, season_number):
         logger.error(f"API SEASON ERROR ({show_id}/{season_number}): {e}")
         logger.error(traceback.format_exc())
         return jsonify({"error": "Database error"}), 500
+
+
+# ═══════════════════════════════════════════════════════════════════
+#  API: SHOW PROGRESS (one call: season totals + watched episodes)
+#  🐛 PERF FIX: the detail page used to make TWO requests on load
+#  (/season-totals and /watched). This returns both payloads at once.
+# ═══════════════════════════════════════════════════════════════════
+@app.route('/api/show/<int:show_id>/progress')
+@login_required
+def api_show_progress(show_id):
+    user_id = session['user_id']
+
+    show_data = tmdb_get(
+        f"https://api.themoviedb.org/3/tv/{show_id}",
+        {"api_key": API_KEY}
+    )
+    if not show_data:
+        return jsonify({"error": "Could not fetch show data"}), 404
+
+    # Accurate per-season totals (parallel — was one request per season in series)
+    season_numbers = [s["season_number"] for s in show_data.get("seasons", [])
+                      if s.get("season_number", 0) > 0]
+    totals = {}
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        future_map = {
+            pool.submit(get_season_episode_count, show_id, sn): sn
+            for sn in season_numbers
+        }
+        for fut in future_map:
+            try:
+                count = fut.result()
+            except Exception:
+                count = 0
+            if count and count > 0:
+                totals[str(future_map[fut])] = count
+
+    try:
+        conn = get_conn()
+        try:
+            cursor = conn.cursor()
+            exe(cursor, """SELECT season_number, episode_number FROM watched_episodes
+                           WHERE show_tmdb_id=? AND user_id=?""", (show_id, user_id))
+            watched = [{"season": r[0], "episode": r[1]} for r in cursor.fetchall()]
+
+            exe(cursor, """SELECT season_number, COUNT(*) FROM watched_episodes
+                           WHERE show_tmdb_id=? AND user_id=? AND season_number != 0
+                           GROUP BY season_number""", (show_id, user_id))
+            season_counts = {r[0]: r[1] for r in cursor.fetchall()}
+        finally:
+            conn.close()
+    except Exception as e:
+        logger.error(f"API PROGRESS ERROR ({show_id}): {e}")
+        logger.error(traceback.format_exc())
+        return jsonify({"error": "Database error"}), 500
+
+    return jsonify({
+        "season_totals": totals,
+        "watched": watched,
+        "season_counts": season_counts,
+    })
 
 
 # ── App start time (for health/uptime reporting) ─────────────────────

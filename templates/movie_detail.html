@@ -2,39 +2,21 @@
 {% block title %}{{ movie.title }} - TV Tracker{% endblock %}
 {% block head_extra %}
 <style>
-    .detail-header { display: flex; gap: 30px; margin-bottom: 30px; flex-wrap: wrap; }
-    .poster { border-radius: 10px; max-width: 250px; width: 100%; aspect-ratio: 2/3; object-fit: cover; }
-    .info { flex: 1; min-width: 280px; }
-    .info h1 { font-size: 32px; margin: 0 0 8px; }
-    .info .tagline { color: var(--text-secondary); font-size: 16px; margin-bottom: 12px; font-style: italic; }
-    .info .overview { font-size: 15px; line-height: 1.7; color: var(--text-secondary); margin-bottom: 16px; }
-    .info .meta-row { display: flex; gap: 20px; flex-wrap: wrap; font-size: 14px; margin-bottom: 16px; }
-    .info .meta-row span { color: var(--text-dim); }
-    .info .meta-row strong { color: var(--text); }
-
-    .providers-section { margin: 24px 0; }
-    .providers-section h3 { font-size: 15px; margin-bottom: 10px; color: var(--text-secondary); }
-    .provider-list { display: flex; gap: 10px; flex-wrap: wrap; }
-    .provider-badge { display: flex; align-items: center; gap: 8px; background: var(--bg-elevated); padding: 8px 14px; border-radius: var(--radius); border: 1px solid var(--border); }
-    .provider-badge img { width: 24px; height: 24px; border-radius: 4px; }
-    .provider-badge span { font-size: 13px; }
-
-    .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 24px; align-items: center; }
+    .badge-added {
+        display: inline-flex; align-items: center; gap: 6px; min-height: 44px;
+        background: rgba(46,204,113,.16); color: #7bed9f;
+        border: 1px solid rgba(46,204,113,.32);
+        padding: 0 16px; border-radius: var(--radius); font-size: 13px; font-weight: 600;
+    }
     .watch-btn {
         display: inline-flex; align-items: center; gap: 8px;
-        min-height: 44px; padding: 0 20px; background: var(--bg-elevated); color: var(--text);
-        border: 1px solid var(--border-light); border-radius: var(--radius); cursor: pointer; font-size: 14px; font-weight: 600;
-        transition: all var(--transition);
+        min-height: 44px; padding: 0 20px; font-size: 14px; font-weight: 700;
+        background: var(--bg-elevated); color: var(--text);
+        border: 1px solid var(--border-light); border-radius: var(--radius);
+        cursor: pointer; transition: all var(--transition);
     }
-    .watch-btn.watched { background: var(--accent-green); color: white; border: none; }
+    .watch-btn.watched { background: var(--accent-green); color: #fff; border-color: transparent; }
     .watch-btn:hover { filter: brightness(1.15); transform: translateY(-1px); }
-
-    @media (max-width: 768px) {
-        .detail-header { flex-direction: column; align-items: center; text-align: center; }
-        .poster { max-width: 160px; }
-        .info h1 { font-size: 24px; }
-        .actions { justify-content: center; }
-    }
 </style>
 {% endblock %}
 {% block content %}
@@ -44,71 +26,109 @@
     <span>{{ movie.title }}</span>
 </div>
 
-<div class="detail-header">
-    {% if movie.poster_path %}
-    <img class="poster" src="https://image.tmdb.org/t/p/w500{{ movie.poster_path }}" alt="{{ movie.title }}">
-    {% else %}
-    <div class="poster" style="background:var(--bg-elevated);display:flex;align-items:center;justify-content:center;color:var(--text-dim);">No Poster</div>
+<section class="detail-hero">
+    {% if movie.backdrop_path %}
+    <div class="detail-backdrop" style="background-image: url('https://image.tmdb.org/t/p/w1280{{ movie.backdrop_path }}');"></div>
+    {% elif movie.poster_path %}
+    <div class="detail-backdrop" style="background-image: url('https://image.tmdb.org/t/p/w780{{ movie.poster_path }}');"></div>
     {% endif %}
-    <div class="info">
-        <h1>{{ movie.title }}</h1>
-        {% if movie.tagline %}<p class="tagline">{{ movie.tagline }}</p>{% endif %}
 
-        <div class="rating-section">
-            <span class="rating-number">{{ "%.1f"|format(rating|float) }}</span>
-            <span class="rating-stars" aria-hidden="true">
-                {% set stars = (rating|float)|round(0, 'floor')|int %}
-                {% for i in range(10) %}
-                    {% if i < stars %}★{% else %}☆{% endif %}
-                {% endfor %}
-            </span>
-            <span style="font-size:13px;color:var(--text-dim);">({{ vote_count }} votes)</span>
-        </div>
-        <div class="rating-bar-bg" aria-hidden="true">
-            <div class="rating-bar-fill" style="width: {{ (rating|float / 10) * 100 }}%;"></div>
-        </div>
-
-        <div class="meta-row">
-            <span><strong>Release:</strong> {{ movie.release_date }}</span>
-            {% if movie.runtime %}
-            <span><strong>Runtime:</strong> {{ movie.runtime }} min</span>
-            {% endif %}
-            {% if movie.genres %}
-            <span><strong>Genres:</strong> {{ movie.genres|map(attribute='name')|join(', ') }}</span>
-            {% endif %}
-        </div>
-
-        <p class="overview">{{ movie.overview }}</p>
-
-        {% if watch_providers %}
-        <div class="providers-section">
-            <h3>📺 Available on</h3>
-            <div class="provider-list">
-                {% for provider in watch_providers %}
-                <div class="provider-badge">
-                    <img src="https://image.tmdb.org/t/p/w45{{ provider.logo_path }}" alt="{{ provider.provider_name }}">
-                    <span>{{ provider.provider_name }}</span>
-                </div>
-                {% endfor %}
-            </div>
-        </div>
+    <div class="detail-hero-body">
+        {% if movie.poster_path %}
+        <img class="detail-poster" src="https://image.tmdb.org/t/p/w500{{ movie.poster_path }}" alt="{{ movie.title }} poster">
+        {% else %}
+        <div class="detail-poster is-empty">No Poster</div>
         {% endif %}
 
-        <div class="actions">
-            <button class="watch-btn{% if is_watched %} watched{% endif %}" id="watchBtn" aria-pressed="{% if is_watched %}true{% else %}false{% endif %}" onclick="toggleWatch({{ movie.id }})">
-                {% if is_watched %}✓ Watched{% else %}✓ Mark as Watched{% endif %}
-            </button>
-            <button type="button" class="btn btn-primary btn-sm" data-add-url="/add_movie/{{ movie.id }}" data-added-text="✓ Added">+ Add to My Movies</button>
+        <div class="detail-main">
+            <div class="chip-row">
+                {% if movie.release_date %}
+                <span class="chip">📅 {{ movie.release_date[:4] }}</span>
+                {% endif %}
+                {% if movie.runtime %}
+                <span class="chip">⏱ {{ movie.runtime }} min</span>
+                {% endif %}
+                {% if movie.status %}
+                <span class="chip">{{ movie.status }}</span>
+                {% endif %}
+                {% for genre in (movie.genres or [])[:3] %}
+                <span class="chip">{{ genre.name }}</span>
+                {% endfor %}
+            </div>
+
+            <h1 class="detail-title">{{ movie.title }}</h1>
+            {% if movie.tagline %}<p class="detail-tagline">{{ movie.tagline }}</p>{% endif %}
+
+            <div class="detail-rating">
+                <span class="score-badge">{{ "%.1f"|format(rating|float) }}<small>/10</small></span>
+                {% set half_stars = ((rating|float) / 2)|round(0, 'floor')|int %}
+                <span class="stars" aria-hidden="true">{% for i in range(5) %}{% if i < half_stars %}★{% else %}☆{% endif %}{% endfor %}</span>
+                <span class="votes">{{ "{:,}".format(vote_count|int) }} votes</span>
+            </div>
+
+            <div class="detail-actions">
+                <button type="button" class="watch-btn{% if is_watched %} watched{% endif %}" id="watchBtn"
+                        aria-pressed="{% if is_watched %}true{% else %}false{% endif %}"
+                        onclick="toggleWatch({{ movie.id }})">
+                    {% if is_watched %}✓ Watched{% else %}✓ Mark as watched{% endif %}
+                </button>
+                <button type="button" class="btn btn-primary btn-sm" data-add-url="/add_movie/{{ movie.id }}" data-added-text="✓ Added">+ Add to My Movies</button>
+            </div>
         </div>
     </div>
-</div>
+</section>
 
-{% if recommendations %}
+<section class="detail-block">
+    <h2>About</h2>
+    {% if movie.overview %}
+    <p class="overview-text{% if movie.overview|length > 320 %} clamped{% endif %}" id="overviewText">{{ movie.overview }}</p>
+    {% if movie.overview|length > 320 %}
+    <button type="button" class="read-more" id="readMoreBtn" onclick="toggleOverview()">Read more</button>
+    {% endif %}
+    {% else %}
+    <p class="overview-text">No description yet.</p>
+    {% endif %}
+</section>
+
+{% if watch_providers %}
+<section class="detail-block">
+    <h2>Where to watch</h2>
+    <div class="provider-list">
+        {% for provider in watch_providers %}
+        <div class="provider-badge">
+            <img src="https://image.tmdb.org/t/p/w45{{ provider.logo_path }}" alt="" loading="lazy">
+            <span>{{ provider.provider_name }}</span>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}
+
+{% if cast %}
+<section class="detail-block">
+    <h2>Cast</h2>
+    <div class="cast-row">
+        {% for person in cast %}
+        <div class="cast-card">
+            {% if person.profile_path %}
+            <img src="https://image.tmdb.org/t/p/w185{{ person.profile_path }}" alt="" loading="lazy">
+            {% else %}
+            <div class="cast-avatar" aria-hidden="true">{{ person.name[:1] }}</div>
+            {% endif %}
+            <div class="cast-name">{{ person.name }}</div>
+            <div class="cast-role">{{ person.character or '' }}</div>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}
+
+{% if you_might_like %}
 <div class="shelf">
     <div class="shelf-header"><h2>🎯 You Might Also Like</h2></div>
     <div class="shelf-scroll">
-        {% for rec in recommendations %}
-        <a href="/movie/{{ rec.id }}" class="shelf-card">
+        {% for rec in you_might_like %}
+        <a href="/show/{{ rec.id }}" class="shelf-card">
             {% if rec.poster_path %}
             <img src="https://image.tmdb.org/t/p/w342{{ rec.poster_path }}" alt="{{ rec.title or rec.name }}" loading="lazy">
             {% else %}
@@ -116,7 +136,10 @@
             {% endif %}
             <div class="shelf-info">
                 <div class="shelf-title">{{ rec.title or rec.name }}</div>
-                <div class="shelf-meta"><span>★ {{ "%.1f"|format(rec.vote_average|float) if rec.vote_average else "N/A" }}</span></div>
+                <div class="shelf-meta">
+                    <span>★ {{ "%.1f"|format(rec.vote_average|float) if rec.vote_average else "N/A" }}</span>
+                    <span>{{ (rec.release_date or rec.first_air_date or "")[:4] }}</span>
+                </div>
             </div>
         </a>
         {% endfor %}
@@ -129,7 +152,7 @@
     <div class="shelf-header"><h2>🔗 Similar Movies</h2></div>
     <div class="shelf-scroll">
         {% for sim in similar %}
-        <a href="/movie/{{ sim.id }}" class="shelf-card">
+        <a href="/show/{{ sim.id }}" class="shelf-card">
             {% if sim.poster_path %}
             <img src="https://image.tmdb.org/t/p/w342{{ sim.poster_path }}" alt="{{ sim.title or sim.name }}" loading="lazy">
             {% else %}
@@ -137,7 +160,10 @@
             {% endif %}
             <div class="shelf-info">
                 <div class="shelf-title">{{ sim.title or sim.name }}</div>
-                <div class="shelf-meta"><span>★ {{ "%.1f"|format(sim.vote_average|float) if sim.vote_average else "N/A" }}</span></div>
+                <div class="shelf-meta">
+                    <span>★ {{ "%.1f"|format(sim.vote_average|float) if sim.vote_average else "N/A" }}</span>
+                    <span>{{ (sim.release_date or sim.first_air_date or "")[:4] }}</span>
+                </div>
             </div>
         </a>
         {% endfor %}
@@ -146,14 +172,22 @@
 {% endif %}
 
 <script>
+function toggleOverview() {
+    const text = document.getElementById('overviewText');
+    const btn = document.getElementById('readMoreBtn');
+    if (!text || !btn) return;
+    const clamped = text.classList.toggle('clamped');
+    btn.textContent = clamped ? 'Read more' : 'Read less';
+}
+
 function toggleWatch(movieId) {
     const btn = document.getElementById('watchBtn');
-    // Optimistic update: flip immediately, revert on failure (no flicker).
+    // Optimistic update: flip at once, roll back if the server fails.
     const wasWatched = btn.classList.contains('watched');
     const applyState = (watched) => {
         btn.classList.toggle('watched', watched);
         btn.setAttribute('aria-pressed', watched ? 'true' : 'false');
-        btn.textContent = watched ? '✓ Watched' : 'Mark as Watched';
+        btn.textContent = watched ? '✓ Watched' : '✓ Mark as watched';
     };
     applyState(!wasWatched);
 
@@ -170,9 +204,9 @@ function toggleWatch(movieId) {
                 applyState(wasWatched);
                 TVTracker.showToast(data.message || 'Could not update.', 'error');
             }
-        }).catch(err => {
+        }).catch(() => {
             applyState(wasWatched);
-            console.error('Error:', err);
+            TVTracker.showToast('Could not update. Please try again.', 'error');
         });
 }
 </script>

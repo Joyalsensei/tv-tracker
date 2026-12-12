@@ -187,7 +187,6 @@ a:focus-visible {
     max-width: var(--max-width);
     margin: 0 auto;
     padding: 24px 32px;
-    animation: fadeIn .3s ease;
 }
 @keyframes fadeIn {
     from { opacity: 0; transform: translateY(8px); }
@@ -543,6 +542,210 @@ button:disabled,
 
 /* ── Flash fallback (if JS not working) ── */
 .flash-fallback { display: none; }
+
+/* ════════════════════════════════════════════════════════════════
+   MOTION LAYER — scroll reveal, sticky bar, progress line, shelves,
+   poster fade, back-to-top. All plain CSS; the JS only toggles classes.
+   ════════════════════════════════════════════════════════════════ */
+
+/* Faster taps: no 300ms delay, no grey flash on iOS, instant press feedback */
+body { -webkit-tap-highlight-color: transparent; overflow-x: clip; }
+button, a, select, .card, .shelf-card, .ep-dot, .watch-toggle, .season-row {
+    touch-action: manipulation;
+}
+.btn:active, .card:active, .shelf-card:active, .ep-dot:active,
+.watch-toggle:active, .remove-link:active, .shelf-arrow:active {
+    transform: scale(.96) !important;
+}
+
+/* 1 ── Scroll reveal (JS adds .reveal + .in; .js guards no-JS users) */
+.js .reveal { opacity: 0; translate: 0 18px; }
+.js .reveal.in {
+    opacity: 1; translate: 0 0;
+    transition: opacity .55s cubic-bezier(.22,1,.36,1),
+                translate .55s cubic-bezier(.22,1,.36,1);
+    transition-delay: var(--reveal-delay, 0s);
+}
+
+/* 2 ── Sticky top bar (shrinks + blurs once you scroll) */
+.top-bar {
+    position: sticky; top: 0; z-index: 950;
+    transition: padding .25s ease, background .25s ease, box-shadow .25s ease;
+}
+.top-bar.scrolled {
+    padding-top: 6px; padding-bottom: 6px;
+    background: rgba(15,15,15,.88);
+    -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+    border-bottom-color: transparent;
+    box-shadow: 0 8px 28px rgba(0,0,0,.45);
+}
+
+/* 3 ── Scroll progress line (JS sets --progress) */
+.scroll-progress {
+    position: fixed; top: 0; left: 0; right: 0; height: 3px;
+    transform: scaleX(var(--progress, 0)); transform-origin: 0 50%;
+    background: linear-gradient(90deg, var(--accent), #ff8a3d);
+    z-index: 1200; pointer-events: none;
+}
+
+/* 4 ── Poster fade-in (JS adds .loaded when the image arrives) */
+.js img.fade-in { opacity: 0; }
+.js img.fade-in.loaded { opacity: 1; transition: opacity .5s ease; }
+
+/* 5 ── Shelf arrows + drag */
+.shelf-arrows { display: flex; gap: 6px; margin-left: auto; }
+.shelf-arrow {
+    width: 34px; height: 34px; border-radius: 50%;
+    border: 1px solid var(--border-light); background: rgba(255,255,255,.06);
+    color: var(--text); cursor: pointer; font-size: 15px; line-height: 1;
+    display: inline-flex; align-items: center; justify-content: center;
+    transition: all var(--transition);
+}
+.shelf-arrow:hover { background: var(--accent); border-color: transparent; color: #fff; }
+.shelf-arrow:disabled { opacity: .25; cursor: default; }
+.shelf-scroll { cursor: grab; }
+.shelf-scroll.dragging { cursor: grabbing; scroll-snap-type: none; scroll-behavior: auto; }
+.shelf-scroll.dragging * { pointer-events: none; }
+
+/* 7 ── Back to top */
+.to-top {
+    position: fixed; right: 18px;
+    bottom: calc(var(--bottom-nav-height) + 16px + env(safe-area-inset-bottom, 0px));
+    width: 46px; height: 46px; border-radius: 50%; border: none;
+    background: rgba(229,9,20,.92); color: #fff; font-size: 18px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 10px 26px rgba(0,0,0,.5); z-index: 1090;
+    opacity: 0; visibility: hidden; transform: translateY(12px);
+    transition: opacity .25s ease, transform .25s ease, visibility .25s;
+}
+.to-top.show { opacity: 1; visibility: visible; transform: none; }
+.to-top:hover { background: var(--accent-hover); }
+
+@media (max-width: 768px) {
+    .shelf-arrows { display: none; }
+    .to-top { width: 40px; height: 40px; right: 12px; font-size: 16px; }
+}
+
+/* ════════════════════════════════════════════════════════════════
+   DETAIL PAGE (shared by show_detail.html and movie_detail.html)
+   ════════════════════════════════════════════════════════════════ */
+.detail-hero {
+    position: relative; border-radius: var(--radius-lg); overflow: hidden;
+    margin-bottom: 28px; border: 1px solid var(--border);
+    background: var(--bg-card);
+}
+.detail-backdrop {
+    position: absolute; inset: 0;
+    background-size: cover; background-position: center 22%;
+    opacity: .38; filter: saturate(1.15);
+}
+.detail-hero::after {
+    content: ''; position: absolute; inset: 0;
+    background: linear-gradient(180deg, rgba(15,15,15,.45), rgba(15,15,15,.9) 62%, var(--bg) 100%);
+}
+.detail-hero-body {
+    position: relative; z-index: 1;
+    display: flex; gap: 28px; padding: 28px; flex-wrap: wrap; align-items: flex-start;
+}
+.detail-poster {
+    width: 200px; aspect-ratio: 2/3; object-fit: cover; flex-shrink: 0;
+    border-radius: var(--radius-lg); box-shadow: 0 18px 50px rgba(0,0,0,.55);
+}
+.detail-poster.is-empty {
+    display: flex; align-items: center; justify-content: center;
+    background: var(--bg-elevated); color: var(--text-dim); font-size: 13px;
+}
+.detail-main { flex: 1; min-width: 280px; }
+.detail-title { font-size: 34px; font-weight: 800; line-height: 1.15; margin-bottom: 6px; }
+.detail-tagline { color: var(--text-secondary); font-style: italic; font-size: 15px; margin-bottom: 14px; }
+
+.chip-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+.chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 999px;
+    background: rgba(255,255,255,.07); border: 1px solid var(--border);
+    color: var(--text-secondary); white-space: nowrap;
+}
+.chip.accent { background: rgba(229,9,20,.16); border-color: rgba(229,9,20,.35); color: #ff9098; }
+.chip.live { background: rgba(46,204,113,.14); border-color: rgba(46,204,113,.3); color: #7bed9f; }
+
+.detail-rating { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.score-badge {
+    display: inline-flex; align-items: baseline; gap: 4px;
+    background: rgba(245,197,24,.12); border: 1px solid rgba(245,197,24,.28);
+    color: var(--accent-yellow); font-weight: 800; font-size: 20px;
+    padding: 6px 12px; border-radius: 12px;
+}
+.score-badge small { font-size: 11px; font-weight: 600; color: var(--text-dim); }
+.stars { color: var(--accent-yellow); letter-spacing: 2px; font-size: 15px; }
+.votes { font-size: 12px; color: var(--text-dim); }
+
+.detail-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 20px; }
+.detail-progress .bar-bg { height: 8px; background: rgba(255,255,255,.12); border-radius: 999px; overflow: hidden; }
+.detail-progress .bar-fill {
+    height: 100%; width: 0; border-radius: 999px;
+    background: linear-gradient(90deg, var(--accent-green), #7bed9f);
+    transition: width .6s cubic-bezier(.22,1,.36,1);
+}
+.detail-progress .bar-text {
+    display: flex; justify-content: space-between; gap: 10px;
+    font-size: 12px; color: var(--text-secondary); margin-top: 6px;
+}
+
+.detail-block { margin-bottom: 28px; }
+.detail-block > h2 { font-size: 18px; font-weight: 700; margin-bottom: 12px; }
+.overview-text { color: var(--text-secondary); font-size: 15px; line-height: 1.75; }
+.overview-text.clamped { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.read-more {
+    background: none; border: none; padding: 8px 0; min-height: 44px;
+    color: var(--accent-text); font-size: 13px; font-weight: 700; cursor: pointer;
+}
+
+.provider-list { display: flex; gap: 10px; flex-wrap: wrap; }
+.provider-badge {
+    display: flex; align-items: center; gap: 8px; padding: 8px 14px;
+    background: var(--bg-elevated); border: 1px solid var(--border);
+    border-radius: var(--radius);
+}
+.provider-badge img { width: 24px; height: 24px; border-radius: 4px; }
+.provider-badge span { font-size: 13px; }
+
+.cast-row { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 8px; scroll-snap-type: x proximity; }
+.cast-card { flex: 0 0 auto; width: 96px; text-align: center; scroll-snap-align: start; }
+.cast-card img, .cast-avatar {
+    width: 96px; height: 96px; border-radius: 50%; object-fit: cover;
+    background: var(--bg-elevated); display: block;
+}
+.cast-avatar { display: flex; align-items: center; justify-content: center; color: var(--text-dim); font-weight: 700; }
+.cast-name { font-size: 12px; font-weight: 600; margin-top: 8px; line-height: 1.3; }
+.cast-role { font-size: 11px; color: var(--text-dim); }
+
+/* Seasons / episode picking */
+.season-block {
+    border: 1px solid var(--border); border-radius: var(--radius-lg);
+    margin-bottom: 10px; overflow: hidden; background: rgba(255,255,255,.02);
+    transition: border-color .2s ease, background .2s ease;
+}
+.season-block.open { border-color: rgba(229,9,20,.45); background: rgba(229,9,20,.05); }
+.season-row { display: flex; align-items: center; gap: 12px; padding: 14px 16px; }
+.season-main { flex: 1; min-width: 0; }
+.season-title { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+.season-sub { font-size: 12px; color: var(--text-dim); margin-top: 2px; }
+.season-mini { height: 4px; max-width: 260px; margin-top: 8px; border-radius: 2px; overflow: hidden; background: rgba(255,255,255,.1); }
+.season-mini > span { display: block; height: 100%; width: 0; background: var(--accent-green); border-radius: 2px; transition: width .4s ease; }
+.season-actions { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
+.season-picker { padding: 0 16px 16px; }
+.season-picker[hidden] { display: none; }
+
+@media (max-width: 768px) {
+    .detail-hero-body { flex-direction: column; align-items: center; text-align: center; padding: 18px; gap: 18px; }
+    .detail-poster { width: 150px; }
+    .detail-title { font-size: 24px; }
+    .chip-row, .detail-rating, .detail-actions, .detail-progress .bar-text { justify-content: center; }
+    .season-row { flex-wrap: wrap; }
+    .season-mini { max-width: 100%; }
+    .season-actions { width: 100%; justify-content: flex-end; }
+}
 
 /* ── Reduced motion (WCAG 2.3.3): respect user preference ── */
 @media (prefers-reduced-motion: reduce) {

@@ -2,79 +2,58 @@
 {% block title %}{{ show.name }} - TV Tracker{% endblock %}
 {% block head_extra %}
 <style>
-    .detail-header { display: flex; gap: 30px; margin-bottom: 30px; flex-wrap: wrap; }
-    .poster { border-radius: 10px; max-width: 250px; width: 100%; aspect-ratio: 2/3; object-fit: cover; }
-    .info { flex: 1; min-width: 280px; }
-    .info h1 { font-size: 32px; margin: 0 0 8px; }
-    .info .tagline { color: var(--text-secondary); font-size: 16px; margin-bottom: 12px; font-style: italic; }
-    .info .overview { font-size: 15px; line-height: 1.7; color: var(--text-secondary); margin-bottom: 16px; }
-    .info .meta-row { display: flex; gap: 20px; flex-wrap: wrap; font-size: 14px; margin-bottom: 16px; }
-    .info .meta-row span { color: var(--text-dim); }
-    .info .meta-row strong { color: var(--text); }
-
-    .badge-added {
-        display: inline-flex; align-items: center; gap: 6px;
-        background: var(--accent-green); color: white; padding: 8px 16px;
-        border-radius: var(--radius); font-size: 13px; font-weight: 600;
-    }
-    .providers-section { margin: 24px 0; }
-    .providers-section h3 { font-size: 15px; margin-bottom: 10px; color: var(--text-secondary); }
-    .provider-list { display: flex; gap: 10px; flex-wrap: wrap; }
-    .provider-badge { display: flex; align-items: center; gap: 8px; background: var(--bg-elevated); padding: 8px 14px; border-radius: var(--radius); border: 1px solid var(--border); }
-    .provider-badge img { width: 24px; height: 24px; border-radius: 4px; }
-    .provider-badge span { font-size: 13px; }
-
-    .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 24px; }
-
-    .season-list { margin: 20px 0; }
-    .season-row {
-        display: flex; align-items: center; justify-content: space-between;
-        border-bottom: 1px solid var(--border);
-        transition: background var(--transition); border-radius: 6px; padding: 14px 12px;
-    }
-    .season-row:hover { background: var(--bg-card); }
-    .season-row h3 { font-size: 15px; margin: 0; display: flex; align-items: center; gap: 8px; }
-    .season-row .season-check {
-        display: inline-flex; align-items: center; justify-content: center;
-        width: 26px; height: 26px; border-radius: 50%;
-        font-size: 13px; font-weight: 700;
-        transition: all .3s ease; flex-shrink: 0;
-    }
-    .season-row .season-check.watched-all {
-        background: var(--accent-green); color: #fff;
-    }
-    .season-row .season-check.not-watched {
-        background: rgba(255,255,255,.08); color: var(--text-dim);
-    }
-
-    .ep-grid { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
-    /* WCAG 2.5.8 / user mandate: 44x44 touch target */
+    /* Episode picker bits (page-specific) */
+    .ep-grid { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 10px; }
     .ep-dot {
         width: 44px; height: 44px; border-radius: 50%;
         border: 2px solid #555; background: transparent;
         color: #aab; font-size: 13px; font-weight: 600;
-        cursor: pointer; transition: all .2s ease;
+        cursor: pointer; transition: all .2s ease; touch-action: manipulation;
         display: flex; align-items: center; justify-content: center;
     }
     .ep-dot:hover { border-color: #aaa; transform: scale(1.08); }
-    .ep-dot.watched { background: var(--accent-green); border-color: var(--accent-green); color: white; }
+    .ep-dot.watched { background: var(--accent-green); border-color: var(--accent-green); color: #fff; }
     .ep-dot.watched:hover { background: #e74c3c; border-color: #e74c3c; }
     .ep-dot:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 
-    .season-ep-row { margin-bottom: 14px; }
-    .season-ep-header { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
-    .season-ep-header .ep-progress-bar { flex: 1; max-width: 160px; height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; }
-    .season-ep-header .ep-progress-fill { height: 100%; background: var(--accent-green); border-radius: 2px; transition: width .3s; }
-    .season-ep-header .ep-progress-text { font-size: 11px; color: var(--text-dim); min-width: 60px; }
+    .picker-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--text-secondary); }
+    .picker-head .picker-bar { flex: 1; min-width: 120px; max-width: 220px; height: 5px; background: var(--border); border-radius: 3px; overflow: hidden; }
+    .picker-head .picker-bar span { display: block; height: 100%; width: 0; background: var(--accent-green); border-radius: 3px; transition: width .3s ease; }
+    .picker-hint { font-size: 12px; color: var(--text-dim); }
 
-    .btn-ep-track { background: var(--bg-elevated); color: var(--text); padding: 10px 14px; font-size: 12px; border-radius: 4px; border: 1px solid var(--border-light); cursor: pointer; transition: background var(--transition); min-height: 44px; }
-    .btn-ep-track:hover { background: var(--bg-hover); }
+    .season-check {
+        display: inline-flex; align-items: center; justify-content: center;
+        width: 26px; height: 26px; border-radius: 50%;
+        font-size: 13px; font-weight: 700; flex-shrink: 0;
+        transition: all .3s ease;
+    }
+    .season-check.watched-all { background: var(--accent-green); color: #fff; }
+    .season-check.not-watched { background: rgba(255,255,255,.08); color: var(--text-dim); }
 
-    @media (max-width: 768px) {
-        .detail-header { flex-direction: column; align-items: center; text-align: center; }
-        .poster { max-width: 160px; }
-        .info h1 { font-size: 24px; }
-        .actions { justify-content: center; }
+    .btn-ep-track {
+        min-height: 44px; padding: 0 14px; font-size: 12px; font-weight: 600;
+        border-radius: var(--radius); border: 1px solid var(--border-light);
+        background: var(--bg-elevated); color: var(--text); cursor: pointer;
+        transition: all var(--transition); white-space: nowrap;
+    }
+    .btn-ep-track:hover { background: var(--bg-hover); border-color: var(--text-secondary); }
+    .btn-ep-track[aria-expanded="true"] { background: var(--accent); border-color: transparent; color: #fff; }
+
+    .btn-season-view {
+        min-height: 44px; display: inline-flex; align-items: center;
+        color: #66d9ef; font-size: 13px; padding: 0 6px; white-space: nowrap;
+    }
+
+    .status-select {
+        min-height: 44px; padding: 0 14px; font-size: 13px; border-radius: var(--radius);
+        background: var(--bg-elevated); color: var(--text);
+        border: 1px solid var(--border-light); cursor: pointer;
+    }
+    .badge-added {
+        display: inline-flex; align-items: center; gap: 6px; min-height: 44px;
+        background: rgba(46,204,113,.16); color: #7bed9f;
+        border: 1px solid rgba(46,204,113,.32);
+        padding: 0 16px; border-radius: var(--radius); font-size: 13px; font-weight: 600;
     }
 </style>
 {% endblock %}
@@ -85,109 +64,177 @@
     <span>{{ show.name }}</span>
 </div>
 
-<div class="detail-header">
-    {% if show.poster_path %}
-    <img class="poster" src="https://image.tmdb.org/t/p/w500{{ show.poster_path }}" alt="{{ show.name }}">
-    {% else %}
-    <div class="poster" style="background:var(--bg-elevated);display:flex;align-items:center;justify-content:center;color:var(--text-dim);font-size:14px;">No Poster</div>
+<section class="detail-hero">
+    {% if show.backdrop_path %}
+    <div class="detail-backdrop" style="background-image: url('https://image.tmdb.org/t/p/w1280{{ show.backdrop_path }}');"></div>
+    {% elif show.poster_path %}
+    <div class="detail-backdrop" style="background-image: url('https://image.tmdb.org/t/p/w780{{ show.poster_path }}');"></div>
     {% endif %}
-    <div class="info">
-        <h1>{{ show.name }}</h1>
-        {% if show.tagline %}<p class="tagline">{{ show.tagline }}</p>{% endif %}
 
-        <div class="rating-section">
-            <span class="rating-number">{{ "%.1f"|format(rating|float) }}</span>
-            <span class="rating-stars" aria-hidden="true">
-                {% set stars = (rating|float)|round(0, 'floor')|int %}
-                {% for i in range(10) %}
-                    {% if i < stars %}★{% else %}☆{% endif %}
-                {% endfor %}
-            </span>
-            <span class="rating-votes" style="font-size:13px;color:var(--text-dim);">({{ vote_count }} votes)</span>
-        </div>
-        <div class="rating-bar-bg" aria-hidden="true">
-            <div class="rating-bar-fill" style="width: {{ (rating|float / 10) * 100 }}%;"></div>
-        </div>
-
-        <div class="meta-row">
-            <span><strong>Status:</strong> {{ show.status }}</span>
-            <span><strong>First aired:</strong> {{ show.first_air_date }}</span>
-            <span><strong>Seasons:</strong> {{ show.number_of_seasons }}</span>
-            {% if show.episode_run_time %}
-            <span><strong>Runtime:</strong> {{ show.episode_run_time[0] }} min</span>
-            {% endif %}
-            {% if show.genres %}
-            <span><strong>Genres:</strong> {{ show.genres|map(attribute='name')|join(', ') }}</span>
-            {% endif %}
-        </div>
-
-        <p class="overview">{{ show.overview }}</p>
-
-        {% if watch_providers %}
-        <div class="providers-section">
-            <h3>📺 Available on</h3>
-            <div class="provider-list">
-                {% for provider in watch_providers %}
-                <div class="provider-badge">
-                    <img src="https://image.tmdb.org/t/p/w45{{ provider.logo_path }}" alt="{{ provider.provider_name }}">
-                    <span>{{ provider.provider_name }}</span>
-                </div>
-                {% endfor %}
-            </div>
-        </div>
+    <div class="detail-hero-body">
+        {% if show.poster_path %}
+        <img class="detail-poster" src="https://image.tmdb.org/t/p/w500{{ show.poster_path }}" alt="{{ show.name }} poster">
+        {% else %}
+        <div class="detail-poster is-empty">No Poster</div>
         {% endif %}
 
-        <div class="actions">
-            {% if is_in_shows %}
-                <span class="badge-added">✓ Already Added</span>
-                <button type="button" class="btn btn-secondary btn-sm" onclick="markAllSeasonsWatched({{ show.id }})">Mark All Watched</button>
-                <select id="status-select" aria-label="Show status" onchange="setStatus({{ show.id }})" style="background:var(--bg-elevated);color:var(--text);padding:10px 14px;font-size:13px;border-radius:var(--radius);border:1px solid var(--border-light);cursor:pointer;">
-                    <option value="" {% if not user_status %}selected{% endif %}>📋 Status</option>
-                    <option value="plan_to_watch" {% if user_status == 'plan_to_watch' %}selected{% endif %}>📋 Plan to Watch</option>
-                    <option value="watching" {% if user_status == 'watching' %}selected{% endif %}>📺 Watching</option>
-                    <option value="on_hold" {% if user_status == 'on_hold' %}selected{% endif %}>⏸️ On Hold</option>
-                    <option value="dropped" {% if user_status == 'dropped' %}selected{% endif %}>🗑️ Dropped</option>
-                    <option value="completed" {% if user_status == 'completed' %}selected{% endif %}>✅ Completed</option>
-                </select>
-            {% else %}
-                <button type="button" class="btn btn-primary btn-sm" data-add-url="/add/{{ show.id }}" data-added-text="✓ Added">+ Add to My Shows</button>
-            {% endif %}
-        </div>
+        <div class="detail-main">
+            <div class="chip-row">
+                {% if show.status %}
+                <span class="chip {% if show.status == 'Returning Series' %}live{% endif %}">
+                    {% if show.status == 'Returning Series' %}● Airing{% else %}{{ show.status }}{% endif %}
+                </span>
+                {% endif %}
+                {% if show.first_air_date %}
+                <span class="chip">📅 {{ show.first_air_date[:4] }}</span>
+                {% endif %}
+                {% if show.number_of_seasons %}
+                <span class="chip">🗂 {{ show.number_of_seasons }} season{{ '' if show.number_of_seasons == 1 else 's' }}</span>
+                {% endif %}
+                {% if show.episode_run_time %}
+                <span class="chip">⏱ {{ show.episode_run_time[0] }} min</span>
+                {% endif %}
+                {% for genre in (show.genres or [])[:3] %}
+                <span class="chip">{{ genre.name }}</span>
+                {% endfor %}
+            </div>
 
-        <div class="season-list" id="seasonList">
-            <h3 style="margin-bottom:10px;font-size:16px;">📋 Seasons</h3>
-            {% for season in show.seasons %}
-            {% if season.season_number != 0 %}
-            <div class="season-row" data-season="{{ season.season_number }}" id="season-row-{{ season.season_number }}">
-                <h3>
-                    <span class="season-check not-watched" id="season-check-{{ season.season_number }}" aria-label="Season {{ season.season_number }} progress unknown" title="Loading...">✓</span>
-                    Season {{ season.season_number }} (<span class="season-ep-count">{{ season.episode_count }}</span> episodes)
-                </h3>
-                <div style="display:flex;align-items:center;gap:10px;">
-                    {% if is_in_shows %}
-                    <button type="button" class="btn-ep-track" onclick="toggleSeasonEpisodes({{ show.id }}, {{ season.season_number }}, this)" title="Quick-mark episodes" aria-expanded="false">⚡ Quick Mark</button>
-                    {% endif %}
-                    <a href="/show/{{ show.id }}/season/{{ season.season_number }}" style="color:#66d9ef;font-size:13px;min-height:44px;display:inline-flex;align-items:center;">View →</a>
+            <h1 class="detail-title">{{ show.name }}</h1>
+            {% if show.tagline %}<p class="detail-tagline">{{ show.tagline }}</p>{% endif %}
+
+            <div class="detail-rating">
+                <span class="score-badge">{{ "%.1f"|format(rating|float) }}<small>/10</small></span>
+                {% set half_stars = ((rating|float) / 2)|round(0, 'floor')|int %}
+                <span class="stars" aria-hidden="true">{% for i in range(5) %}{% if i < half_stars %}★{% else %}☆{% endif %}{% endfor %}</span>
+                <span class="votes">{{ "{:,}".format(vote_count|int) }} votes</span>
+            </div>
+
+            <div class="detail-actions">
+                {% if is_in_shows %}
+                    <span class="badge-added">✓ In My Shows</span>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="markAllSeasonsWatched({{ show.id }})">Mark all watched</button>
+                    <label class="sr-only" for="status-select" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);">Show status</label>
+                    <select id="status-select" class="status-select" onchange="setStatus({{ show.id }})">
+                        <option value="" {% if not user_status %}selected{% endif %}>📋 Status</option>
+                        <option value="plan_to_watch" {% if user_status == 'plan_to_watch' %}selected{% endif %}>📋 Plan to Watch</option>
+                        <option value="watching" {% if user_status == 'watching' %}selected{% endif %}>📺 Watching</option>
+                        <option value="on_hold" {% if user_status == 'on_hold' %}selected{% endif %}>⏸️ On Hold</option>
+                        <option value="dropped" {% if user_status == 'dropped' %}selected{% endif %}>🗑️ Dropped</option>
+                        <option value="completed" {% if user_status == 'completed' %}selected{% endif %}>✅ Completed</option>
+                    </select>
+                {% else %}
+                    <button type="button" class="btn btn-primary btn-sm" data-add-url="/add/{{ show.id }}" data-added-text="✓ Added">+ Add to My Shows</button>
+                {% endif %}
+            </div>
+
+            {% if is_in_shows %}
+            <div class="detail-progress">
+                <div class="bar-bg" aria-hidden="true">
+                    <div class="bar-fill" id="heroProgressFill" style="width: {{ progress_percent }}%;"></div>
+                </div>
+                <div class="bar-text">
+                    <span><span id="heroWatched">{{ watched_total }}</span> of <span id="heroTotal">{{ total_episodes }}</span> episodes watched</span>
+                    <span id="heroPercent">{{ progress_percent }}%</span>
                 </div>
             </div>
             {% endif %}
-            {% endfor %}
         </div>
     </div>
-</div>
+</section>
 
-<div id="inline-tracker-container" style="display:none;margin-bottom:20px;">
-    <h3 style="margin-bottom:8px;font-size:16px;">⚡ Quick Episode Picker</h3>
-    <div id="inline-tracker-progress" style="margin-bottom:10px;font-size:13px;color:var(--text-dim);"></div>
-    <div id="inline-tracker-episodes" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;"></div>
-    <p style="font-size:12px;color:var(--text-dim);">Click an episode number to toggle watched/unwatched</p>
-</div>
+<section class="detail-block" id="seasons">
+    <h2>Seasons</h2>
+    {% for season in show.seasons %}
+    {% if season.season_number != 0 %}
+    <div class="season-block" data-season="{{ season.season_number }}" id="season-block-{{ season.season_number }}">
+        <div class="season-row">
+            <span class="season-check not-watched" id="season-check-{{ season.season_number }}"
+                  aria-label="Season {{ season.season_number }} progress" title="Loading…">–</span>
+            <div class="season-main">
+                <div class="season-title">Season {{ season.season_number }}</div>
+                <div class="season-sub">
+                    <span class="season-ep-count">{{ season.episode_count }}</span> episodes
+                    {% if is_in_shows %} · <span class="season-watched-count">0</span> watched{% endif %}
+                    {% if season.air_date %} · {{ season.air_date[:4] }}{% endif %}
+                </div>
+                {% if is_in_shows %}
+                <div class="season-mini" aria-hidden="true"><span></span></div>
+                {% endif %}
+            </div>
+            <div class="season-actions">
+                {% if is_in_shows %}
+                <button type="button" class="btn-ep-track" aria-expanded="false"
+                        aria-controls="season-picker-{{ season.season_number }}"
+                        onclick="toggleSeasonEpisodes({{ show.id }}, {{ season.season_number }}, this)">⚡ Mark episodes</button>
+                {% endif %}
+                <a class="btn-season-view" href="/show/{{ show.id }}/season/{{ season.season_number }}">Episodes →</a>
+            </div>
+        </div>
+        {% if is_in_shows %}
+        <div class="season-picker" id="season-picker-{{ season.season_number }}" hidden>
+            <div class="picker-head">
+                <span class="picker-text">Loading episodes…</span>
+                <span class="picker-bar" aria-hidden="true"><span></span></span>
+            </div>
+            <div class="ep-grid"></div>
+            <p class="picker-hint">Tap an episode number to mark it watched or unwatched.</p>
+        </div>
+        {% endif %}
+    </div>
+    {% endif %}
+    {% endfor %}
+</section>
 
-{% if recommendations %}
+<section class="detail-block">
+    <h2>About</h2>
+    {% if show.overview %}
+    <p class="overview-text{% if show.overview|length > 320 %} clamped{% endif %}" id="overviewText">{{ show.overview }}</p>
+    {% if show.overview|length > 320 %}
+    <button type="button" class="read-more" id="readMoreBtn" onclick="toggleOverview()">Read more</button>
+    {% endif %}
+    {% else %}
+    <p class="overview-text">No description yet.</p>
+    {% endif %}
+</section>
+
+{% if watch_providers %}
+<section class="detail-block">
+    <h2>Where to watch</h2>
+    <div class="provider-list">
+        {% for provider in watch_providers %}
+        <div class="provider-badge">
+            <img src="https://image.tmdb.org/t/p/w45{{ provider.logo_path }}" alt="" loading="lazy">
+            <span>{{ provider.provider_name }}</span>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}
+
+{% if cast %}
+<section class="detail-block">
+    <h2>Cast</h2>
+    <div class="cast-row">
+        {% for person in cast %}
+        <div class="cast-card">
+            {% if person.profile_path %}
+            <img src="https://image.tmdb.org/t/p/w185{{ person.profile_path }}" alt="" loading="lazy">
+            {% else %}
+            <div class="cast-avatar" aria-hidden="true">{{ person.name[:1] }}</div>
+            {% endif %}
+            <div class="cast-name">{{ person.name }}</div>
+            <div class="cast-role">{{ person.character or '' }}</div>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}
+
+{% if you_might_like %}
 <div class="shelf">
     <div class="shelf-header"><h2>🎯 You Might Also Like</h2></div>
     <div class="shelf-scroll">
-        {% for rec in recommendations %}
+        {% for rec in you_might_like %}
         <a href="/show/{{ rec.id }}" class="shelf-card">
             {% if rec.poster_path %}
             <img src="https://image.tmdb.org/t/p/w342{{ rec.poster_path }}" alt="{{ rec.name or rec.title }}" loading="lazy">
@@ -196,7 +243,10 @@
             {% endif %}
             <div class="shelf-info">
                 <div class="shelf-title">{{ rec.name or rec.title }}</div>
-                <div class="shelf-meta"><span>★ {{ "%.1f"|format(rec.vote_average|float) if rec.vote_average else "N/A" }}</span></div>
+                <div class="shelf-meta">
+                    <span>★ {{ "%.1f"|format(rec.vote_average|float) if rec.vote_average else "N/A" }}</span>
+                    <span>{{ (rec.first_air_date or rec.release_date or "")[:4] }}</span>
+                </div>
             </div>
         </a>
         {% endfor %}
@@ -217,7 +267,10 @@
             {% endif %}
             <div class="shelf-info">
                 <div class="shelf-title">{{ sim.name or sim.title }}</div>
-                <div class="shelf-meta"><span>★ {{ "%.1f"|format(sim.vote_average|float) if sim.vote_average else "N/A" }}</span></div>
+                <div class="shelf-meta">
+                    <span>★ {{ "%.1f"|format(sim.vote_average|float) if sim.vote_average else "N/A" }}</span>
+                    <span>{{ (sim.first_air_date or sim.release_date or "")[:4] }}</span>
+                </div>
             </div>
         </a>
         {% endfor %}
@@ -238,7 +291,15 @@ function setStatus(showId) {
             } else {
                 TVTracker.showToast(data.message || 'Could not update status.', 'error');
             }
-        }).catch(err => console.error('Error:', err));
+        }).catch(() => TVTracker.showToast('Could not update status.', 'error'));
+}
+
+function toggleOverview() {
+    const text = document.getElementById('overviewText');
+    const btn = document.getElementById('readMoreBtn');
+    if (!text || !btn) return;
+    const clamped = text.classList.toggle('clamped');
+    btn.textContent = clamped ? 'Read more' : 'Read less';
 }
 
 function markAllSeasonsWatched(showId) {
@@ -247,155 +308,209 @@ function markAllSeasonsWatched(showId) {
         .then(res => res.json())
         .then(data => {
             if (data.status === 'ok') {
-                // 🐛 FIX: if some seasons couldn't be fetched (TMDB hiccup),
-                // tell the user instead of silently claiming everything was marked.
                 if (data.incomplete) {
-                    TVTracker.showToast('⚠️ Marked ' + data.marked_count + ' episodes, but ' + data.failed_seasons.length + ' season(s) couldn\'t be loaded. Click again to retry.', 'error');
+                    TVTracker.showToast('⚠️ Marked ' + data.marked_count + ' episodes, but ' + data.failed_seasons.length + ' season(s) could not load. Try again.', 'error');
                 } else {
                     TVTracker.showToast('✅ Marked ' + data.marked_count + ' episodes as watched!', 'success');
                 }
-                // No page reload — update season checkmarks + finish banner in place (no flicker)
-                refreshSeasonCheckmarks(showId);
+                refreshProgress();
+                closeAllPickers();
                 if (data.finished && !data.incomplete) {
                     TVTracker.celebrate('🎉 Show finished!', "You've watched every episode. Great job!");
                 }
             } else {
                 TVTracker.showToast(data.message || 'Could not mark all.', 'error');
             }
-        }).catch(err => console.error('Error:', err));
+        }).catch(() => TVTracker.showToast('Could not mark all. Please try again.', 'error'));
 }
 
-let _activeSeasonEpBtn = null;
+// ── Season checkmarks, counts and hero progress ────────────────────
+// ONE request for everything (/api/show/<id>/progress). Was two.
+function refreshProgress() {
+    return fetch('/api/show/' + SHOW_ID + '/progress')
+        .then(res => res.json())
+        .then(data => {
+            if (!data || !data.season_totals) return data;
+            const totals = data.season_totals || {};
+            const counts = data.season_counts || {};
+            let grandTotal = 0;
+            let grandWatched = 0;
+
+            document.querySelectorAll('.season-block').forEach(block => {
+                const sn = block.dataset.season;
+                const total = parseInt(totals[sn] || 0, 10);
+                const watched = parseInt(counts[sn] || 0, 10);
+                grandTotal += total;
+                grandWatched += watched;
+
+                const check = block.querySelector('.season-check');
+                const epCount = block.querySelector('.season-ep-count');
+                const watchedCount = block.querySelector('.season-watched-count');
+                const miniFill = block.querySelector('.season-mini > span');
+                const pct = total > 0 ? Math.min(Math.round((watched / total) * 100), 100) : 0;
+
+                if (epCount && total > 0) epCount.textContent = total;
+                if (watchedCount) watchedCount.textContent = watched;
+                if (miniFill) miniFill.style.width = pct + '%';
+
+                if (check) {
+                    const all = total > 0 && watched >= total;
+                    check.className = 'season-check ' + (all ? 'watched-all' : 'not-watched');
+                    check.textContent = all ? '✓' : (watched > 0 ? String(pct) + '%' : '✓');
+                    check.style.fontSize = all || watched === 0 ? '13px' : '10px';
+                    check.title = watched + '/' + total + ' watched';
+                    check.setAttribute('aria-label', 'Season ' + sn + ': ' + watched + ' of ' + total + ' episodes watched');
+                }
+            });
+
+            const fill = document.getElementById('heroProgressFill');
+            const heroWatched = document.getElementById('heroWatched');
+            const heroTotal = document.getElementById('heroTotal');
+            const heroPct = document.getElementById('heroPercent');
+            if (fill && grandTotal > 0) {
+                const pct = Math.min(Math.round((grandWatched / grandTotal) * 100), 100);
+                fill.style.width = pct + '%';
+                if (heroWatched) heroWatched.textContent = grandWatched;
+                if (heroTotal) heroTotal.textContent = grandTotal;
+                if (heroPct) heroPct.textContent = pct + '%';
+            }
+
+            // Keep an open picker in sync after auto-catch-up or bulk marks
+            document.querySelectorAll('.season-block.open').forEach(block => {
+                const sn = block.dataset.season;
+                block.querySelectorAll('.ep-dot').forEach(dot => {
+                    const ep = parseInt(dot.textContent, 10);
+                    const isWatched = (data.watched || []).some(w => String(w.season) === String(sn) && w.episode === ep);
+                    dot.classList.toggle('watched', isWatched);
+                    dot.setAttribute('aria-pressed', isWatched ? 'true' : 'false');
+                });
+                updatePickerHead(block, sn);
+            });
+            return data;
+        })
+        .catch(() => null);
+}
+
+function updatePickerHead(block, seasonNumber) {
+    const total = block.querySelectorAll('.ep-dot').length;
+    const watched = block.querySelectorAll('.ep-dot.watched').length;
+    const pct = total ? Math.round((watched / total) * 100) : 0;
+    const text = block.querySelector('.picker-text');
+    const bar = block.querySelector('.picker-bar > span');
+    if (text) text.innerHTML = 'Season ' + seasonNumber + ': <strong>' + watched + '/' + total + '</strong> (' + pct + '%)';
+    if (bar) bar.style.width = pct + '%';
+}
+
+function closeAllPickers(except) {
+    document.querySelectorAll('.season-block.open').forEach(block => {
+        if (block === except) return;
+        block.classList.remove('open');
+        const picker = block.querySelector('.season-picker');
+        if (picker) picker.hidden = true;
+        const btn = block.querySelector('.btn-ep-track');
+        if (btn) btn.setAttribute('aria-expanded', 'false');
+    });
+}
+
 function toggleSeasonEpisodes(showId, seasonNumber, btn) {
-    const container = document.getElementById('inline-tracker-container');
-    const grid = document.getElementById('inline-tracker-episodes');
-    const progress = document.getElementById('inline-tracker-progress');
-    if (container.style.display === 'block' && _activeSeasonEpBtn === btn) {
-        container.style.display = 'none'; _activeSeasonEpBtn = null; btn.setAttribute('aria-expanded', 'false'); return;
+    const block = btn.closest('.season-block');
+    if (!block) return;
+    const picker = block.querySelector('.season-picker');
+    if (!picker) return;
+
+    if (!picker.hidden) {
+        picker.hidden = true;
+        block.classList.remove('open');
+        btn.setAttribute('aria-expanded', 'false');
+        return;
     }
-    _activeSeasonEpBtn = btn; btn.classList.add('loading'); btn.setAttribute('aria-expanded', 'true');
-    container.style.display = 'block';
-    // Skeleton while loading
-    grid.innerHTML = '<div class="skeleton" style="width:100%;height:44px;"></div><div class="skeleton" style="width:70%;height:44px;"></div>';
+
+    closeAllPickers(block);
+    picker.hidden = false;
+    block.classList.add('open');
+    btn.setAttribute('aria-expanded', 'true');
+    picker.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+
+    if (picker.dataset.loaded === '1') {
+        updatePickerHead(block, seasonNumber);
+        return;
+    }
+
+    const grid = picker.querySelector('.ep-grid');
+    btn.classList.add('loading');
+    grid.innerHTML = '<div class="skeleton" style="width:44px;height:44px;border-radius:50%;"></div>' +
+                     '<div class="skeleton" style="width:44px;height:44px;border-radius:50%;"></div>' +
+                     '<div class="skeleton" style="width:44px;height:44px;border-radius:50%;"></div>';
 
     fetch('/api/show/' + showId + '/season/' + seasonNumber)
         .then(res => res.json())
         .then(data => {
             btn.classList.remove('loading');
             if (!data || !data.episodes || data.episodes.length === 0) {
-                grid.innerHTML = '<div style="color:#e74c3c;font-size:13px;">Could not load episodes.</div>';
+                grid.innerHTML = '<span style="color:#e74c3c;font-size:13px;">Could not load episodes. Try again.</span>';
                 return;
             }
-            const episodes = data.episodes;
-            const watchedCount = episodes.filter(ep => ep.watched).length;
-            const totalCount = episodes.length;
-            const pct = totalCount > 0 ? Math.round((watchedCount / totalCount) * 100) : 0;
-            progress.innerHTML = 'Season ' + seasonNumber + ': <strong>' + watchedCount + '/' + totalCount + '</strong> (' + pct + '%)';
-            progress.innerHTML += '<div style="width:200px;height:4px;background:var(--border);border-radius:2px;overflow:hidden;margin-top:4px;"><div style="height:100%;background:var(--accent-green);border-radius:2px;width:' + pct + '%;transition:width .3s;"></div></div>';
             grid.innerHTML = '';
-            episodes.forEach(ep => {
+            data.episodes.forEach(ep => {
                 const dot = document.createElement('button');
                 dot.type = 'button';
                 dot.className = 'ep-dot' + (ep.watched ? ' watched' : '');
                 dot.textContent = ep.episode_number;
                 dot.setAttribute('aria-pressed', ep.watched ? 'true' : 'false');
                 dot.setAttribute('aria-label', 'Episode ' + ep.episode_number + ': ' + (ep.name || 'Untitled') + (ep.watched ? ', watched' : ', not watched'));
-                dot.onclick = function() { toggleEpisodeInline(showId, seasonNumber, ep.episode_number, dot); };
+                dot.onclick = function () { toggleEpisodeInline(showId, seasonNumber, ep.episode_number, dot, block); };
                 grid.appendChild(dot);
             });
-        }).catch(err => {
+            picker.dataset.loaded = '1';
+            updatePickerHead(block, seasonNumber);
+        })
+        .catch(() => {
             btn.classList.remove('loading');
-            grid.innerHTML = '<div style="color:#e74c3c;font-size:13px;">Error loading episodes.</div>';
+            grid.innerHTML = '<span style="color:#e74c3c;font-size:13px;">Error loading episodes.</span>';
         });
 }
 
-function toggleEpisodeInline(showId, seasonNumber, episodeNumber, dot) {
-    // Optimistic update: flip immediately, revert on failure.
+function toggleEpisodeInline(showId, seasonNumber, episodeNumber, dot, block) {
+    // Optimistic update: flip at once, roll back if the server fails.
     const wasWatched = dot.classList.contains('watched');
     const applyState = (watched) => {
         dot.classList.toggle('watched', watched);
         dot.setAttribute('aria-pressed', watched ? 'true' : 'false');
     };
     applyState(!wasWatched);
+    updatePickerHead(block, seasonNumber);
 
     TVTracker.csrfPost('/watch/' + showId + '/' + seasonNumber + '/' + episodeNumber)
         .then(res => res.json())
         .then(data => {
             if (data.status === 'watched') {
-                applyState(true);
                 if (data.auto_caught_up) {
                     TVTracker.showToast('✅ Caught up! Auto-marked ' + data.auto_marked_count + ' prior episode(s).', 'success');
                 }
                 if (data.finished) {
                     TVTracker.celebrate('🎉 Show finished!', "You've watched every episode. Great job!");
                 }
-            } else if (data.status === 'unwatched') {
-                applyState(false);
-            } else {
+            } else if (data.status !== 'unwatched') {
                 applyState(wasWatched);
+                updatePickerHead(block, seasonNumber);
                 TVTracker.showToast(data.message || 'Could not update.', 'error');
             }
-            if (_activeSeasonEpBtn) {
-                const season = parseInt(_activeSeasonEpBtn.textContent.match(/\d+/));
-                if (!isNaN(season)) toggleSeasonEpisodes(showId, season, _activeSeasonEpBtn);
-            }
-            refreshSeasonCheckmarks(showId);
-        }).catch(err => {
+            refreshProgress();
+        }).catch(() => {
             applyState(wasWatched);
-            console.error('Error:', err);
+            updatePickerHead(block, seasonNumber);
+            TVTracker.showToast('Could not update. Please try again.', 'error');
         });
 }
 
-function refreshSeasonCheckmarks(showId) {
-    // Fetch accurate season totals from the SEASON endpoints (not the stale show endpoint)
-    const totalsPromise = fetch('/api/show/' + showId + '/season-totals').then(r => r.json());
-    const watchedPromise = fetch('/api/show/' + showId + '/watched').then(r => r.json());
-
-    Promise.all([totalsPromise, watchedPromise])
-        .then(function([seasonTotals, watchedData]) {
-            if (!seasonTotals || !watchedData || !watchedData.season_counts) return;
-            document.querySelectorAll('[id^="season-row-"]').forEach(function(row) {
-                const seasonNum = parseInt(row.dataset.season);
-                const checkEl = document.getElementById('season-check-' + seasonNum);
-                if (!checkEl) return;
-                const total = seasonTotals[String(seasonNum)] || seasonTotals[seasonNum] || 0;
-                const watched = (watchedData.season_counts[seasonNum] || 0);
-                // 🐛 FIX: show the ACCURATE season total from the SEASON endpoint
-                // instead of the show endpoint's stale episode_count, which is
-                // often wrong for long-running shows (e.g. One Piece).
-                const epCountEl = row.querySelector('.season-ep-count');
-                if (epCountEl && total > 0) {
-                    epCountEl.textContent = total;
-                }
-                if (total > 0 && watched >= total) {
-                    checkEl.className = 'season-check watched-all';
-                    checkEl.title = 'All ' + total + ' episodes watched';
-                    checkEl.setAttribute('aria-label', 'Season ' + seasonNum + ': all ' + total + ' episodes watched');
-                    checkEl.textContent = '✓';
-                } else {
-                    checkEl.className = 'season-check not-watched';
-                    checkEl.title = watched + '/' + total + ' watched';
-                    checkEl.setAttribute('aria-label', 'Season ' + seasonNum + ': ' + watched + ' of ' + total + ' episodes watched');
-                    checkEl.textContent = '✓';
-                }
-            });
-        }).catch(function() {
-            document.querySelectorAll('[id^="season-row-"]').forEach(function(row) {
-                const seasonNum = parseInt(row.dataset.season);
-                const checkEl = document.getElementById('season-check-' + seasonNum);
-                if (!checkEl) return;
-                const epCountText = row.querySelector('.season-ep-count');
-                const total = epCountText ? parseInt(epCountText.textContent) : 0;
-                if (total > 0) {
-                    checkEl.title = '0/' + total + ' watched (unable to verify) ';
-                }
-            });
-        });
-}
-
-// Initialize season checkmarks on page load
-document.addEventListener('DOMContentLoaded', function() {
-    refreshSeasonCheckmarks(SHOW_ID);
+// Load progress after first paint so the page shows up faster.
+document.addEventListener('DOMContentLoaded', function () {
+    const run = () => refreshProgress();
+    if ('requestIdleCallback' in window) {
+        requestIdleCallback(run, { timeout: 1200 });
+    } else {
+        setTimeout(run, 250);
+    }
 });
 </script>
 {% endblock %}

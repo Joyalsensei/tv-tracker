@@ -5,7 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{% block title %}TV Tracker{% endblock %}</title>
+    <link rel="preconnect" href="https://image.tmdb.org" crossorigin>
+    <link rel="dns-prefetch" href="https://image.tmdb.org">
     <link rel="stylesheet" href="/static/style.css">
+    <script>document.documentElement.classList.add('js');</script>
     <link rel="manifest" href="/static/manifest.json">
     <meta name="theme-color" content="#0f0f0f">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -14,6 +17,9 @@
     {% block head_extra %}{% endblock %}
 </head>
 <body>
+
+<!-- ─── Scroll progress line ─── -->
+<div class="scroll-progress" id="scrollProgress" aria-hidden="true"></div>
 
 <!-- ─── Skip to main content link (WCAG 2.4.1) ─── -->
 <a href="#main-content" class="skip-link" style="position:absolute;top:-100px;left:8px;padding:10px 16px;background:var(--accent);color:#fff;border-radius:0 0 var(--radius) var(--radius);z-index:9999;font-size:14px;font-weight:600;transition:top .2s ease;">
@@ -98,6 +104,9 @@
 <main class="page-content" id="main-content">
     {% block content %}{% endblock %}
 </main>
+
+<!-- ─── Back to top ─── -->
+<button type="button" class="to-top" id="toTop" aria-label="Back to top" title="Back to top">↑</button>
 
 <script src="/static/app.js" defer></script>
 {% block scripts %}{% endblock %}
