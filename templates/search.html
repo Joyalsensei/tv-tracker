@@ -77,6 +77,27 @@
     .hero-nav.next { right: 12px; }
     .home-search-form { margin: 0 0 26px; }
 
+    /* ── "Next up" card: your own shows, big and rotating ── */
+    .cw-hero { min-height: 320px; }
+    .cw-hero-bg {
+        background-size: cover; background-position: center 20%;
+        filter: blur(20px) brightness(.85);
+        transform: scale(1.2);
+    }
+    .cw-hero .home-hero-eyebrow { color: var(--accent-text); }
+    .cw-hero .home-hero-inner { max-width: 640px; }
+    .cw-hero .cw-count {
+        width: 100%; max-width: 320px; height: 3px;
+        background: rgba(255,255,255,.18); border-radius: 2px;
+        overflow: hidden; margin: 2px 0 16px;
+    }
+    .cw-hero .cw-count span {
+        display: block; height: 100%; background: var(--accent);
+    }
+    @media (max-width: 768px) {
+        .cw-hero { min-height: 250px; }
+    }
+
     /* ── Rows ── */
     .shelf-scroll { scrollbar-width: none; -ms-overflow-style: none; }
     .shelf-scroll::-webkit-scrollbar { height: 0; }
@@ -96,9 +117,47 @@
 {% endblock %}
 {% block content %}
 
+{% if cw_hero %}
+<div class="hero-wrap cw-hero-wrap">
+    <div class="hero-track" data-interval="7000" aria-label="Continue watching">
+        {% for cw in cw_hero %}
+        <div class="home-hero cw-hero" role="group" aria-label="{{ loop.index }} of {{ cw_hero|length }}">
+            {% if cw.poster_path %}
+            <div class="home-hero-bg cw-hero-bg" style="background-image: url('https://image.tmdb.org/t/p/w780{{ cw.poster_path }}');"></div>
+            {% else %}
+            <div class="home-hero-bg" style="background: linear-gradient(135deg, #1b1b22, #2a2a35);"></div>
+            {% endif %}
+            <div class="home-hero-inner">
+                <div class="home-hero-eyebrow">▶ Next up</div>
+                <h2 class="hero-title">{{ cw.name }}</h2>
+                <div class="home-hero-meta">
+                    <span>{{ cw.watched_count }}/{{ cw.total_episodes }} episodes</span>
+                    {% if cw.resume %}<span>up to S{{ cw.resume.season }}E{{ cw.resume.episode }}</span>{% endif %}
+                </div>
+                <div class="cw-count" aria-hidden="true"><span style="width: {{ cw.percent|default(0) }}%;"></span></div>
+                <div class="home-hero-actions">
+                    {% if cw.resume %}
+                    <a class="btn btn-primary" href="/show/{{ cw.tmdb_id }}/season/{{ cw.resume.season }}">▶ Resume S{{ cw.resume.season }}E{{ cw.resume.episode }}</a>
+                    {% else %}
+                    <a class="btn btn-primary" href="/show/{{ cw.tmdb_id }}">▶ Continue</a>
+                    {% endif %}
+                    <a class="btn btn-secondary" href="/show/{{ cw.tmdb_id }}">Details</a>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% if cw_hero|length > 1 %}
+    <button type="button" class="hero-nav prev" aria-label="Previous">‹</button>
+    <button type="button" class="hero-nav next" aria-label="Next">›</button>
+    <div class="hero-dots"></div>
+    {% endif %}
+</div>
+{% endif %}
+
 {% if hero_items %}
 <div class="hero-wrap">
-    <div class="hero-track" id="heroTrack" aria-label="Trending now">
+    <div class="hero-track" data-interval="6000" aria-label="Trending now">
         {% for slide in hero_items %}
         <div class="home-hero hero-slide" role="group" aria-label="{{ loop.index }} of {{ hero_items|length }}">
             {% if slide.backdrop_path %}
@@ -123,9 +182,9 @@
         {% endfor %}
     </div>
     {% if hero_items|length > 1 %}
-    <button type="button" class="hero-nav prev" id="heroPrev" aria-label="Previous">‹</button>
-    <button type="button" class="hero-nav next" id="heroNext" aria-label="Next">›</button>
-    <div class="hero-dots" id="heroDots"></div>
+    <button type="button" class="hero-nav prev" aria-label="Previous">‹</button>
+    <button type="button" class="hero-nav next" aria-label="Next">›</button>
+    <div class="hero-dots"></div>
     {% endif %}
 </div>
 {% else %}
@@ -257,84 +316,91 @@
 
 <script>
 (function () {
-    const track = document.getElementById('heroTrack');
-    if (!track) return;
-    const slides = Array.from(track.children);
-    if (slides.length < 2) return;
-
-    const dotsWrap = document.getElementById('heroDots');
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let index = 0;
-    let timer = null;
 
-    const dots = slides.map(function (_, i) {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'hero-dot' + (i === 0 ? ' active' : '');
-        b.setAttribute('aria-label', 'Go to ' + slides[i].querySelector('h1, h2').textContent.trim());
-        b.addEventListener('click', function () { go(i); restart(); });
-        if (dotsWrap) dotsWrap.appendChild(b);
-        return b;
-    });
+    function setupCarousel(wrap) {
+        const track = wrap.querySelector('.hero-track');
+        if (!track) return;
+        const slides = Array.from(track.children);
+        if (slides.length < 2) return;
 
-    function setActive(i) {
-        index = i;
-        dots.forEach(function (d, n) { d.classList.toggle('active', n === i); });
-    }
+        const dotsWrap = wrap.querySelector('.hero-dots');
+        const interval = parseInt(track.dataset.interval, 10) || 6000;
+        let index = 0;
+        let timer = null;
 
-    function go(i) {
-        const target = (i + slides.length) % slides.length;
-        track.scrollTo({
-            left: slides[target].offsetLeft,
-            behavior: reduce ? 'auto' : 'smooth'
+        const dots = slides.map(function (_, i) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'hero-dot' + (i === 0 ? ' active' : '');
+            const label = slides[i].querySelector('h1, h2');
+            b.setAttribute('aria-label', 'Go to ' + (label ? label.textContent.trim() : 'slide ' + (i + 1)));
+            b.addEventListener('click', function () { go(i); restart(); });
+            if (dotsWrap) dotsWrap.appendChild(b);
+            return b;
         });
-        setActive(target);
-    }
 
-    function start() {
-        if (reduce || timer) return;
-        timer = setInterval(function () {
-            if (!document.hidden) go(index + 1);
-        }, 6000);
-    }
+        function setActive(i) {
+            index = i;
+            dots.forEach(function (d, n) { d.classList.toggle('active', n === i); });
+        }
 
-    function stop() {
-        if (timer) clearInterval(timer);
-        timer = null;
-    }
-
-    function restart() { stop(); start(); }
-
-    // Keep the dots in sync when the user swipes or scrolls the row by hand
-    let scrollTimer = null;
-    track.addEventListener('scroll', function () {
-        clearTimeout(scrollTimer);
-        scrollTimer = setTimeout(function () {
-            let best = 0, bestDist = Infinity;
-            slides.forEach(function (s, i) {
-                const d = Math.abs(s.offsetLeft - track.scrollLeft);
-                if (d < bestDist) { bestDist = d; best = i; }
+        function go(i) {
+            const target = (i + slides.length) % slides.length;
+            track.scrollTo({
+                left: slides[target].offsetLeft,
+                behavior: reduce ? 'auto' : 'smooth'
             });
-            setActive(best);
-        }, 120);
-    }, { passive: true });
+            setActive(target);
+        }
 
-    const prevBtn = document.getElementById('heroPrev');
-    const nextBtn = document.getElementById('heroNext');
-    if (prevBtn) prevBtn.addEventListener('click', function () { go(index - 1); restart(); });
-    if (nextBtn) nextBtn.addEventListener('click', function () { go(index + 1); restart(); });
+        function start() {
+            if (reduce || timer) return;
+            timer = setInterval(function () {
+                if (!document.hidden) go(index + 1);
+            }, interval);
+        }
 
-    // Pause while the mouse is over the hero (desktop only)
-    if (window.matchMedia('(hover: hover)').matches) {
-        track.addEventListener('mouseenter', stop);
-        track.addEventListener('mouseleave', start);
+        function stop() {
+            if (timer) clearInterval(timer);
+            timer = null;
+        }
+
+        function restart() { stop(); start(); }
+
+        // Keep the dots in sync when the user swipes or scrolls the row by hand
+        let scrollTimer = null;
+        track.addEventListener('scroll', function () {
+            clearTimeout(scrollTimer);
+            scrollTimer = setTimeout(function () {
+                let best = 0, bestDist = Infinity;
+                slides.forEach(function (s, i) {
+                    const d = Math.abs(s.offsetLeft - track.scrollLeft);
+                    if (d < bestDist) { bestDist = d; best = i; }
+                });
+                setActive(best);
+            }, 120);
+        }, { passive: true });
+
+        const prevBtn = wrap.querySelector('.hero-nav.prev');
+        const nextBtn = wrap.querySelector('.hero-nav.next');
+        if (prevBtn) prevBtn.addEventListener('click', function () { go(index - 1); restart(); });
+        if (nextBtn) nextBtn.addEventListener('click', function () { go(index + 1); restart(); });
+
+        // Pause while the mouse is over the row (desktop only)
+        if (window.matchMedia('(hover: hover)').matches) {
+            track.addEventListener('mouseenter', stop);
+            track.addEventListener('mouseleave', start);
+        }
+
+        document.addEventListener('visibilitychange', function () {
+            if (document.hidden) { stop(); } else { start(); }
+        });
+
+        start();
     }
 
-    document.addEventListener('visibilitychange', function () {
-        if (document.hidden) { stop(); } else { start(); }
-    });
-
-    start();
+    document.querySelectorAll('.hero-wrap').forEach(setupCarousel);
 })();
 </script>
 

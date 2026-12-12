@@ -565,6 +565,7 @@ def home():
         because_shelf=because_shelf,
         my_list=my_list,
         continue_watching=continue_watching,
+        cw_hero=continue_watching[:5],
     )
 
 
@@ -633,6 +634,7 @@ def get_continue_watching(user_id, limit=12):
             "poster_path": poster,
             "watched_count": watched,
             "total_episodes": total or 0,
+            "percent": min(100, round(watched * 100 / total)) if total else 0,
             "last_watched_at": last_watched,
             "resume": resume.get(tmdb_id),
         })
