@@ -471,6 +471,49 @@ def _merge_like_this(*groups, exclude_id=None, limit=12):
 # ═══════════════════════════════════════════════════════════════════
 #  HOME
 # ═══════════════════════════════════════════════════════════════════
+def _own_tmdb_ids(user_id):
+    """TMDB ids already in the user's list (shows and movies share one table)."""
+    conn = get_conn()
+    try:
+        cursor = conn.cursor()
+        exe(cursor, 'SELECT tmdb_id FROM shows WHERE user_id=?', (user_id,))
+        return {row[0] for row in cursor.fetchall()}
+    finally:
+        conn.close()
+
+
+def _build_hero_items(user_id, trending_tv, trending_movies, limit=5):
+    """Mix trending shows and movies into hero slides for the home carousel.
+
+    Titles already in the user's list are skipped, so every slide is
+    something they do not have yet. Shows and movies alternate.
+    """
+    owned = _own_tmdb_ids(user_id) if user_id else set()
+    slides = []
+    for i in range(max(len(trending_tv), len(trending_movies))):
+        for kind, pool in (("tv", trending_tv), ("movie", trending_movies)):
+            if i >= len(pool):
+                continue
+            item = pool[i]
+            tmdb_id = item.get("id")
+            name = item.get("name") or item.get("title")
+            if not tmdb_id or not name or tmdb_id in owned:
+                continue
+            owned.add(tmdb_id)
+            slides.append({
+                "kind": kind,
+                "id": tmdb_id,
+                "name": name,
+                "backdrop_path": item.get("backdrop_path"),
+                "score": item.get("vote_average"),
+                "year": (item.get("first_air_date") or item.get("release_date") or "")[:4],
+                "country": (item.get("origin_country") or [None])[0],
+            })
+            if len(slides) >= limit:
+                return slides
+    return slides
+
+
 @app.route('/')
 def home():
     """Home page: your own rows first, then a few trending rows.
@@ -491,11 +534,8 @@ def home():
     tasks = [
         ("trending_tv", "https://api.themoviedb.org/3/trending/tv/week", {"api_key": API_KEY}),
         ("popular_movies", "https://api.themoviedb.org/3/movie/popular", {"api_key": API_KEY}),
+        ("trending_movies", "https://api.themoviedb.org/3/trending/movie/week", {"api_key": API_KEY}),
     ]
-    if not user_id:
-        tasks.append(("trending_movies",
-                      "https://api.themoviedb.org/3/trending/movie/week",
-                      {"api_key": API_KEY}))
 
     fetched = {}
     with ThreadPoolExecutor(max_workers=3) as pool:
@@ -513,12 +553,12 @@ def home():
     # ── "Because you watch …" row, made from your own latest show ──
     because_shelf = get_because_shelf(user_id) if user_id else None
 
-    # Hero: one big backdrop for the top trending show
-    hero_item = trending_tv[0] if trending_tv else None
+    # Hero: a carousel of trending shows and movies you do not have yet
+    hero_items = _build_hero_items(user_id, trending_tv, trending_movies)
 
     return render_template(
         'search.html',
-        hero_item=hero_item,
+        hero_items=hero_items,
         trending_tv=trending_tv[:12],
         popular_movies=popular_movies[:12],
         trending_movies=trending_movies[:12],

@@ -2,15 +2,28 @@
 {% block title %}TV Tracker - Track What You Watch{% endblock %}
 {% block head_extra %}
 <style>
-    /* ── Hero: one big backdrop for the top trending show ── */
+    /* ── Hero: a carousel of trending shows and movies ── */
+    .hero-wrap { position: relative; margin: 0 0 14px; }
+    .hero-track {
+        position: relative;
+        display: flex;
+        overflow-x: auto;
+        scroll-snap-type: x mandatory;
+        border-radius: var(--radius-lg);
+        scrollbar-width: none;
+        -ms-overflow-style: none;
+    }
+    .hero-track::-webkit-scrollbar { height: 0; }
     .home-hero {
         position: relative;
+        flex: 0 0 100%;
+        scroll-snap-align: start;
         border-radius: var(--radius-lg);
         overflow: hidden;
         min-height: 380px;
         display: flex;
         align-items: flex-end;
-        margin: 0 0 26px;
+        margin: 0;
         border: 1px solid var(--border);
     }
     .home-hero-bg {
@@ -34,12 +47,35 @@
         font-weight: 700; color: var(--accent-text); margin-bottom: 8px;
     }
     .home-hero h1 { font-size: 40px; line-height: 1.05; font-weight: 800; margin-bottom: 8px; }
+    .home-hero .hero-title { font-size: 40px; line-height: 1.05; font-weight: 800; margin: 0 0 8px; }
     .home-hero-meta {
         display: flex; gap: 14px; align-items: center;
         font-size: 13px; color: var(--text-secondary); margin-bottom: 18px;
     }
     .home-hero-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 18px; }
     .home-hero .search-form { max-width: 460px; }
+    .hero-dots {
+        position: absolute; right: 18px; bottom: 16px;
+        display: flex; gap: 6px; z-index: 3;
+    }
+    .hero-dot {
+        width: 8px; height: 8px; padding: 0; border: none; cursor: pointer;
+        border-radius: 4px; background: rgba(255,255,255,.35);
+        transition: all var(--transition);
+    }
+    .hero-dot.active { width: 22px; background: var(--accent); }
+    .hero-nav {
+        position: absolute; top: 50%; transform: translateY(-50%);
+        width: 36px; height: 36px; border-radius: 50%; padding: 0;
+        border: 1px solid var(--border-light);
+        background: rgba(10,10,12,.6); color: #fff;
+        font-size: 20px; line-height: 1; cursor: pointer;
+        opacity: 0; transition: opacity var(--transition); z-index: 3;
+    }
+    .hero-wrap:hover .hero-nav, .hero-nav:focus-visible { opacity: 1; }
+    .hero-nav.prev { left: 12px; }
+    .hero-nav.next { right: 12px; }
+    .home-search-form { margin: 0 0 26px; }
 
     /* ── Rows ── */
     .shelf-scroll { scrollbar-width: none; -ms-overflow-style: none; }
@@ -50,64 +86,69 @@
         .home-hero { min-height: 300px; border-radius: var(--radius); }
         .home-hero-inner { padding: 18px 16px; }
         .home-hero h1 { font-size: 27px; }
+        .home-hero .hero-title { font-size: 27px; }
         .home-hero-meta { font-size: 12px; margin-bottom: 14px; }
         .home-hero-actions .btn { flex: 1 1 auto; justify-content: center; }
+        .hero-nav { display: none; }
+        .hero-dots { right: 12px; bottom: 12px; }
     }
 </style>
 {% endblock %}
 {% block content %}
 
-{% if hero_item %}
-<div class="home-hero">
-    {% if hero_item.backdrop_path %}
-    <div class="home-hero-bg" style="background-image: url('https://image.tmdb.org/t/p/w1280{{ hero_item.backdrop_path }}');"></div>
-    {% else %}
-    <div class="home-hero-bg" style="background: linear-gradient(135deg, #1b1b22, #2a2a35);"></div>
-    {% endif %}
-    <div class="home-hero-inner">
-        <div class="home-hero-eyebrow">Trending this week</div>
-        <h1>{{ hero_item.name }}</h1>
-        <div class="home-hero-meta">
-            {% if hero_item.vote_average %}<span>★ {{ "%.1f"|format(hero_item.vote_average|float) }}</span>{% endif %}
-            {% if hero_item.first_air_date %}<span>{{ hero_item.first_air_date[:4] }}</span>{% endif %}
-            <span>{{ hero_item.origin_country[0] if hero_item.origin_country else "" }}</span>
+{% if hero_items %}
+<div class="hero-wrap">
+    <div class="hero-track" id="heroTrack" aria-label="Trending now">
+        {% for slide in hero_items %}
+        <div class="home-hero hero-slide" role="group" aria-label="{{ loop.index }} of {{ hero_items|length }}">
+            {% if slide.backdrop_path %}
+            <div class="home-hero-bg" style="background-image: url('https://image.tmdb.org/t/p/w1280{{ slide.backdrop_path }}');"></div>
+            {% else %}
+            <div class="home-hero-bg" style="background: linear-gradient(135deg, #1b1b22, #2a2a35);"></div>
+            {% endif %}
+            <div class="home-hero-inner">
+                <div class="home-hero-eyebrow">{{ "Trending movie" if slide.kind == "movie" else "Trending this week" }}</div>
+                {% if loop.first %}<h1>{{ slide.name }}</h1>{% else %}<h2 class="hero-title">{{ slide.name }}</h2>{% endif %}
+                <div class="home-hero-meta">
+                    {% if slide.score %}<span>★ {{ "%.1f"|format(slide.score|float) }}</span>{% endif %}
+                    {% if slide.year %}<span>{{ slide.year }}</span>{% endif %}
+                    {% if slide.country %}<span>{{ slide.country }}</span>{% endif %}
+                </div>
+                <div class="home-hero-actions">
+                    <button type="button" class="btn btn-primary" data-add-url="{{ '/add_movie/' if slide.kind == 'movie' else '/add/' }}{{ slide.id }}" data-added-text="✓ Added">+ Add to my list</button>
+                    <a class="btn btn-secondary" href="{{ '/movie/' if slide.kind == 'movie' else '/show/' }}{{ slide.id }}">Details</a>
+                </div>
+            </div>
         </div>
-        <div class="home-hero-actions">
-            <button type="button" class="btn btn-primary" data-add-url="/add/{{ hero_item.id }}" data-added-text="✓ Added">+ Add to my list</button>
-            <a class="btn btn-secondary" href="/show/{{ hero_item.id }}">Details</a>
-        </div>
-        <form action="/search" method="get" class="search-form" autocomplete="off">
-            <label for="home-search" class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);">Search for a show or movie</label>
-            <input type="text" id="home-search" name="query" placeholder="Search for a show or movie..." autocomplete="off">
-            <label for="home-search-type" class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);">Search type</label>
-            <select id="home-search-type" name="type" style="border:none;background:transparent;color:var(--text);padding:8px 4px;font-size:13px;">
-                <option value="tv">TV Show</option>
-                <option value="movie">Movie</option>
-            </select>
-            <button type="submit">🔍 Search</button>
-        </form>
+        {% endfor %}
     </div>
+    {% if hero_items|length > 1 %}
+    <button type="button" class="hero-nav prev" id="heroPrev" aria-label="Previous">‹</button>
+    <button type="button" class="hero-nav next" id="heroNext" aria-label="Next">›</button>
+    <div class="hero-dots" id="heroDots"></div>
+    {% endif %}
 </div>
 {% else %}
-<div class="home-hero" style="min-height:220px;">
+<div class="home-hero" style="min-height:220px; margin: 0 0 14px;">
     <div class="home-hero-bg" style="background: linear-gradient(135deg, #17171d, #262631);"></div>
     <div class="home-hero-inner">
         <div class="home-hero-eyebrow">TV Tracker</div>
         <h1>Track what you watch.</h1>
         <div class="home-hero-meta"><span>Never lose your place.</span></div>
-        <form action="/search" method="get" class="search-form" autocomplete="off">
-            <label for="home-search" class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);">Search for a show or movie</label>
-            <input type="text" id="home-search" name="query" placeholder="Search for a show or movie..." autocomplete="off">
-            <label for="home-search-type" class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);">Search type</label>
-            <select id="home-search-type" name="type" style="border:none;background:transparent;color:var(--text);padding:8px 4px;font-size:13px;">
-                <option value="tv">TV Show</option>
-                <option value="movie">Movie</option>
-            </select>
-            <button type="submit">🔍 Search</button>
-        </form>
     </div>
 </div>
 {% endif %}
+
+<form action="/search" method="get" class="search-form home-search-form" autocomplete="off">
+    <label for="home-search" class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);">Search for a show or movie</label>
+    <input type="text" id="home-search" name="query" placeholder="Search for a show or movie..." autocomplete="off">
+    <label for="home-search-type" class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);">Search type</label>
+    <select id="home-search-type" name="type" style="border:none;background:transparent;color:var(--text);padding:8px 4px;font-size:13px;">
+        <option value="tv">TV Show</option>
+        <option value="movie">Movie</option>
+    </select>
+    <button type="submit">🔍 Search</button>
+</form>
 
 {# ── Your rows ── #}
 {% if continue_watching %}
@@ -213,5 +254,88 @@
 {{ shelf("🔥 Trending TV", trending_tv, is_movie=false) }}
 {{ shelf("🎬 Popular Movies", popular_movies, is_movie=true) }}
 {{ shelf("🔥 Trending Movies", trending_movies, is_movie=true) }}
+
+<script>
+(function () {
+    const track = document.getElementById('heroTrack');
+    if (!track) return;
+    const slides = Array.from(track.children);
+    if (slides.length < 2) return;
+
+    const dotsWrap = document.getElementById('heroDots');
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let index = 0;
+    let timer = null;
+
+    const dots = slides.map(function (_, i) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'hero-dot' + (i === 0 ? ' active' : '');
+        b.setAttribute('aria-label', 'Go to ' + slides[i].querySelector('h1, h2').textContent.trim());
+        b.addEventListener('click', function () { go(i); restart(); });
+        if (dotsWrap) dotsWrap.appendChild(b);
+        return b;
+    });
+
+    function setActive(i) {
+        index = i;
+        dots.forEach(function (d, n) { d.classList.toggle('active', n === i); });
+    }
+
+    function go(i) {
+        const target = (i + slides.length) % slides.length;
+        track.scrollTo({
+            left: slides[target].offsetLeft,
+            behavior: reduce ? 'auto' : 'smooth'
+        });
+        setActive(target);
+    }
+
+    function start() {
+        if (reduce || timer) return;
+        timer = setInterval(function () {
+            if (!document.hidden) go(index + 1);
+        }, 6000);
+    }
+
+    function stop() {
+        if (timer) clearInterval(timer);
+        timer = null;
+    }
+
+    function restart() { stop(); start(); }
+
+    // Keep the dots in sync when the user swipes or scrolls the row by hand
+    let scrollTimer = null;
+    track.addEventListener('scroll', function () {
+        clearTimeout(scrollTimer);
+        scrollTimer = setTimeout(function () {
+            let best = 0, bestDist = Infinity;
+            slides.forEach(function (s, i) {
+                const d = Math.abs(s.offsetLeft - track.scrollLeft);
+                if (d < bestDist) { bestDist = d; best = i; }
+            });
+            setActive(best);
+        }, 120);
+    }, { passive: true });
+
+    const prevBtn = document.getElementById('heroPrev');
+    const nextBtn = document.getElementById('heroNext');
+    if (prevBtn) prevBtn.addEventListener('click', function () { go(index - 1); restart(); });
+    if (nextBtn) nextBtn.addEventListener('click', function () { go(index + 1); restart(); });
+
+    // Pause while the mouse is over the hero (desktop only)
+    if (window.matchMedia('(hover: hover)').matches) {
+        track.addEventListener('mouseenter', stop);
+        track.addEventListener('mouseleave', start);
+    }
+
+    document.addEventListener('visibilitychange', function () {
+        if (document.hidden) { stop(); } else { start(); }
+    });
+
+    start();
+})();
+</script>
 
 {% endblock %}
