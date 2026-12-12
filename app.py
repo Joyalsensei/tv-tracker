@@ -15,7 +15,6 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from dotenv import load_dotenv
 from pathlib import Path
 from markupsafe import escape
-from authlib.integrations.flask_client import OAuth
 
 # Log to stdout so we can see them in Render logs.
 # INFO level: request logging (method, path, status, duration) for monitoring.
@@ -59,27 +58,6 @@ ADMIN_USERNAMES = [
     for u in os.environ.get("ADMIN_USERNAME", "").split(",")
     if u.strip()
 ]
-
-# ── Google OAuth Config ──────────────────────────────────
-GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
-GOOGLE_CLIENT_SECRET = os.environ.get("GOOGLE_CLIENT_SECRET", "")
-OAUTHLIB_INSECURE_TRANSPORT = os.environ.get("OAUTHLIB_INSECURE_TRANSPORT", "0")
-
-# Google OAuth is available if both env vars are set
-google_oauth_available = bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET)
-
-if google_oauth_available:
-    oauth = OAuth(app)
-    oauth.register(
-        name='google',
-        client_id=GOOGLE_CLIENT_ID,
-        client_secret=GOOGLE_CLIENT_SECRET,
-        server_metadata_url='https://accounts.google.com/.well-known/openid-configuration',
-        client_kwargs={'scope': 'openid profile email'}
-    )
-    print("  [OK] Google OAuth configured!")
-else:
-    print("  [WARN] Google OAuth not configured (set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET)")
 
 # Security: ensure required secrets are configured
 if not API_KEY:
@@ -264,6 +242,7 @@ RATE_LIMITS = {
     "login": (60, 10),    # 10 login attempts / minute
     "signup": (60, 5),    # 5 signups / minute
     "reset": (60, 10),    # 10 password-reset submissions / minute
+    "change_password": (60, 5),  # 5 password changes / minute
 }
 
 
@@ -494,67 +473,57 @@ def _merge_like_this(*groups, exclude_id=None, limit=12):
 # ═══════════════════════════════════════════════════════════════════
 @app.route('/')
 def home():
-    """Netflix-style home page with category shelves.
+    """Home page: your own rows first, then a few trending rows.
 
-    🐛 PERF FIX: all TMDB shelf fetches run in parallel (was 10 sequential
-    calls — up to several minutes when TMDB rate-limits us).
+    Personal rows come from the database (no TMDB calls). Only two or three
+    TMDB rows are loaded, in parallel, so the page stays quick.
     """
-    def _fetch(url, params):
-        return tmdb_get(url, params)
+    user_id = session.get('user_id')
 
+    # ── Your rows (database only) ──
+    continue_watching = []
+    my_list = []
+    if user_id:
+        continue_watching = get_continue_watching(user_id)
+        my_list = get_home_not_started(user_id)
+
+    # ── Trending rows (parallel TMDB calls) ──
     tasks = [
         ("trending_tv", "https://api.themoviedb.org/3/trending/tv/week", {"api_key": API_KEY}),
-        ("trending_movies", "https://api.themoviedb.org/3/trending/movie/week", {"api_key": API_KEY}),
-        ("popular_tv", "https://api.themoviedb.org/3/tv/popular", {"api_key": API_KEY}),
-        ("top_rated", "https://api.themoviedb.org/3/tv/top_rated", {"api_key": API_KEY}),
         ("popular_movies", "https://api.themoviedb.org/3/movie/popular", {"api_key": API_KEY}),
     ]
-    # Genre shelves (TV genres)
-    genre_ids = {
-        "Action & Adventure": 10759,
-        "Comedy": 35,
-        "Sci-Fi & Fantasy": 10765,
-        "Drama": 18,
-        "Mystery": 9648,
-    }
-    for label, genre_id in genre_ids.items():
-        tasks.append((
-            f"genre_{genre_id}",
-            "https://api.themoviedb.org/3/discover/tv",
-            {"api_key": API_KEY, "with_genres": genre_id, "sort_by": "popularity.desc", "page": 1},
-        ))
+    if not user_id:
+        tasks.append(("trending_movies",
+                      "https://api.themoviedb.org/3/trending/movie/week",
+                      {"api_key": API_KEY}))
 
     fetched = {}
-    with ThreadPoolExecutor(max_workers=10) as pool:
-        future_map = {pool.submit(_fetch, url, params): name for name, url, params in tasks}
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        future_map = {pool.submit(tmdb_get, url, params): name for name, url, params in tasks}
         for fut in future_map:
             try:
                 fetched[future_map[fut]] = fut.result()
             except Exception:
                 fetched[future_map[fut]] = None
 
-    genre_shelves = []
-    for label, genre_id in genre_ids.items():
-        data = fetched.get(f"genre_{genre_id}")
-        if data and data.get("results"):
-            genre_shelves.append({
-                "label": label,
-                "results": data["results"][:20]
-            })
+    trending_tv = (fetched.get("trending_tv") or {}).get("results") or []
+    popular_movies = (fetched.get("popular_movies") or {}).get("results") or []
+    trending_movies = (fetched.get("trending_movies") or {}).get("results") or []
 
-    # Continue Watching shelf — only for logged-in users
-    continue_watching = []
-    if session.get('user_id'):
-        continue_watching = get_continue_watching(session['user_id'])
+    # ── "Because you watch …" row, made from your own latest show ──
+    because_shelf = get_because_shelf(user_id) if user_id else None
+
+    # Hero: one big backdrop for the top trending show
+    hero_item = trending_tv[0] if trending_tv else None
 
     return render_template(
         'search.html',
-        trending_tv=(fetched.get("trending_tv") or {}).get("results", [])[:12],
-        trending_movies=(fetched.get("trending_movies") or {}).get("results", [])[:12],
-        popular_tv=(fetched.get("popular_tv") or {}).get("results", [])[:12],
-        top_rated=(fetched.get("top_rated") or {}).get("results", [])[:12],
-        popular_movies=(fetched.get("popular_movies") or {}).get("results", [])[:12],
-        genre_shelves=genre_shelves,
+        hero_item=hero_item,
+        trending_tv=trending_tv[:12],
+        popular_movies=popular_movies[:12],
+        trending_movies=trending_movies[:12],
+        because_shelf=because_shelf,
+        my_list=my_list,
         continue_watching=continue_watching,
     )
 
@@ -630,6 +599,78 @@ def get_continue_watching(user_id, limit=12):
 
     items.sort(key=lambda x: x["last_watched_at"], reverse=True)
     return items[:limit]
+
+
+def get_home_not_started(user_id, limit=12):
+    """Shows on the user's list with no watched episode yet (home page row).
+
+    Database only, so this row costs no TMDB call.
+    """
+    conn = get_conn()
+    try:
+        cursor = conn.cursor()
+        exe(cursor, '''
+            SELECT s.tmdb_id, s.name, s.poster_path, COALESCE(s.total_episodes, 0)
+            FROM shows s
+            WHERE s.user_id=? AND s.status != 'Movie'
+              AND COALESCE(s.user_status, '') NOT IN ('dropped', 'completed')
+              AND NOT EXISTS (
+                  SELECT 1 FROM watched_episodes w
+                  WHERE w.user_id=s.user_id AND w.show_tmdb_id=s.tmdb_id
+              )
+            ORDER BY s.name COLLATE NOCASE
+            LIMIT ?
+        ''', (user_id, limit))
+        rows = cursor.fetchall()
+    finally:
+        conn.close()
+
+    return [{
+        "tmdb_id": r[0],
+        "name": r[1],
+        "poster_path": r[2],
+        "total_episodes": r[3],
+    } for r in rows]
+
+
+def get_because_shelf(user_id, limit=12):
+    """"Because you watch X" row, built from the user's latest show.
+
+    Two TMDB calls at most (the show's genres, then the genre list).
+    Returns None when TMDB is down or has no data.
+    """
+    conn = get_conn()
+    try:
+        cursor = conn.cursor()
+        exe(cursor, '''SELECT tmdb_id FROM shows
+                       WHERE user_id=? AND status != 'Movie'
+                       ORDER BY COALESCE(last_watched_at, '') DESC, name LIMIT 1''',
+            (user_id,))
+        row = cursor.fetchone()
+    finally:
+        conn.close()
+    if not row:
+        return None
+
+    data = tmdb_get(f"https://api.themoviedb.org/3/tv/{row[0]}", {"api_key": API_KEY})
+    genres = (data or {}).get("genres") or []
+    if not genres:
+        return None
+    genre = genres[0]
+
+    shelf = tmdb_get("https://api.themoviedb.org/3/discover/tv", {
+        "api_key": API_KEY,
+        "with_genres": genre.get("id"),
+        "sort_by": "popularity.desc",
+        "page": 1,
+    })
+    results = (shelf or {}).get("results") or []
+    if not results:
+        return None
+    return {
+        "label": f"Because you watch {genre.get('name', 'this')}",
+        "results": results[:limit],
+    }
 
 
 # ── Health check endpoint (Render friendly) ────────────────────────────
@@ -2325,6 +2366,78 @@ def reset_password_page(token):
 
 
 # ═══════════════════════════════════════════════════════════════════
+#  ACCOUNT: CHANGE MY PASSWORD
+# ═══════════════════════════════════════════════════════════════════
+@app.route('/account/password', methods=['GET', 'POST'])
+@login_required
+@rate_limited('change_password')
+def change_password():
+    """Let a logged-in user set a new password.
+
+    The current password is required, so a stolen session alone cannot
+    change the password.
+    """
+    user_id = session['user_id']
+
+    if request.method == 'POST':
+        if not validate_csrf_token(request.form.get('_csrf_token')):
+            flash("Session expired. Please refresh the page and try again.", "error")
+            return redirect('/account/password')
+
+        current = request.form.get('current_password', '')
+        new_password = request.form.get('password', '')
+        confirm = request.form.get('password_confirm', '')
+
+        try:
+            conn = get_conn()
+            try:
+                cursor = conn.cursor()
+                exe(cursor, 'SELECT password_hash FROM users WHERE id=?', (user_id,))
+                row = cursor.fetchone()
+            finally:
+                conn.close()
+        except Exception as e:
+            logger.error(f"CHANGE PASSWORD LOOKUP ERROR: {e}")
+            logger.error(traceback.format_exc())
+            flash("Could not check your password. Please try again.", "error")
+            return redirect('/account/password')
+
+        if not row or not check_password_hash(row[0], current):
+            flash("Your current password is not correct.", "error")
+            return redirect('/account/password')
+        if len(new_password) < 6:
+            flash("The new password must be at least 6 characters.", "error")
+            return redirect('/account/password')
+        if new_password != confirm:
+            flash("The two new passwords do not match.", "error")
+            return redirect('/account/password')
+        if new_password == current:
+            flash("The new password must be different from the current one.", "error")
+            return redirect('/account/password')
+
+        try:
+            conn = get_conn()
+            try:
+                cursor = conn.cursor()
+                exe(cursor, '''UPDATE users SET password_hash=?, password_reset_token=NULL,
+                               password_reset_expires=NULL WHERE id=?''',
+                    (generate_password_hash(new_password), user_id))
+                conn.commit()
+            finally:
+                conn.close()
+        except Exception as e:
+            logger.error(f"CHANGE PASSWORD UPDATE ERROR: {e}")
+            logger.error(traceback.format_exc())
+            flash("Could not save your new password. Please try again.", "error")
+            return redirect('/account/password')
+
+        flash("Password changed. Use the new password the next time you log in.", "success")
+        return redirect('/stats')
+
+    return render_template('change_password.html')
+
+
+# ═══════════════════════════════════════════════════════════════════
 #  UPCOMING EPISODES CALENDAR
 # ═══════════════════════════════════════════════════════════════════
 @app.route('/upcoming')
@@ -2554,6 +2667,15 @@ def stats_dashboard():
                     pass
             return rt
 
+    # 🐛 PERF: fetch missing runtimes in parallel first. Before this, a profile
+    # with no stored runtimes made one TMDB call per title, one after another.
+    need_runtime = [(s[0], False) for s in user_shows
+                    if not s[2] and show_stats.get(s[0], (0, None))[0] > 0]
+    need_runtime += [(m[0], True) for m in watched_movies if not m[2]]
+    if need_runtime:
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            list(pool.map(lambda job: _get_runtime(job[0], job[1]), need_runtime[:120]))
+
     total_minutes = 0
     for tmdb_id, total_ep, runtime, rating, genres in user_shows:
         watched = show_stats.get(tmdb_id, (0, None))[0]
@@ -2673,6 +2795,7 @@ def stats_dashboard():
     return render_template(
         'stats.html',
         username=session.get('username', 'User'),
+        is_admin=_is_admin(session['user_id']),
         member_since=member_since,
         total_episodes=total_episodes,
         total_movies=total_movies,

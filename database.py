@@ -99,16 +99,6 @@ def init_db(db_path=None):
         else:
             print(f"  [WARN] Migration warning (shows.total_episodes): {e}")
 
-    # Migration: add google_id column for Google OAuth login
-    try:
-        cursor.execute('ALTER TABLE users ADD COLUMN google_id TEXT UNIQUE DEFAULT NULL')
-        print("  Added column: users.google_id")
-    except Exception as e:
-        if 'duplicate column' in str(e).lower() or 'already exists' in str(e).lower():
-            pass
-        else:
-            print(f"  [WARN] Migration warning (users.google_id): {e}")
-
     # Migration: add created_at column for the profile "member since" metric
     try:
         cursor.execute('ALTER TABLE users ADD COLUMN created_at TEXT DEFAULT NULL')

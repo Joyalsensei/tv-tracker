@@ -2,51 +2,81 @@
 {% block title %}TV Tracker - Track What You Watch{% endblock %}
 {% block head_extra %}
 <style>
-    .hero {
+    /* ── Hero: one big backdrop for the top trending show ── */
+    .home-hero {
         position: relative;
-        min-height: 60vh;
-        display: flex; align-items: center; justify-content: center;
-        padding: 40px 20px 60px;
-        margin: -24px -32px 0;
+        border-radius: var(--radius-lg);
         overflow: hidden;
+        min-height: 380px;
+        display: flex;
+        align-items: flex-end;
+        margin: 0 0 26px;
+        border: 1px solid var(--border);
     }
-    .hero-bg {
+    .home-hero-bg {
         position: absolute; inset: 0;
-        background-size: cover; background-position: center top;
-        filter: brightness(.25) blur(2px);
+        background-size: cover; background-position: center 25%;
         z-index: 0;
     }
-    .hero-bg::after {
+    .home-hero-bg::after {
         content: ''; position: absolute; inset: 0;
-        background: linear-gradient(0deg, var(--bg) 0%, transparent 50%, rgba(15,15,15,.4) 100%);
+        background:
+            linear-gradient(90deg, rgba(10,10,12,.94) 0%, rgba(10,10,12,.6) 45%, rgba(10,10,12,.1) 100%),
+            linear-gradient(0deg, var(--bg) 0%, transparent 65%);
     }
-    .hero-content {
+    .home-hero-inner {
         position: relative; z-index: 1;
-        text-align: center; max-width: 650px;
+        padding: 26px 28px;
+        max-width: 620px;
     }
-    .hero h1 { font-size: 48px; font-weight: 800; margin-bottom: 8px; }
-    .hero .tagline { color: var(--text-secondary); font-size: 17px; margin-bottom: 28px; }
+    .home-hero-eyebrow {
+        font-size: 11px; letter-spacing: .14em; text-transform: uppercase;
+        font-weight: 700; color: var(--accent-text); margin-bottom: 8px;
+    }
+    .home-hero h1 { font-size: 40px; line-height: 1.05; font-weight: 800; margin-bottom: 8px; }
+    .home-hero-meta {
+        display: flex; gap: 14px; align-items: center;
+        font-size: 13px; color: var(--text-secondary); margin-bottom: 18px;
+    }
+    .home-hero-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 18px; }
+    .home-hero .search-form { max-width: 460px; }
 
-    /* Continue Watching shelf card */
-    .cw-card { position: relative; }
-    .cw-card .cw-progress-text { font-size: 11px; color: var(--text-dim); margin-top: 3px; }
+    /* ── Rows ── */
+    .shelf-scroll { scrollbar-width: none; -ms-overflow-style: none; }
+    .shelf-scroll::-webkit-scrollbar { height: 0; }
+    .row-empty { font-size: 13px; color: var(--text-dim); }
 
     @media (max-width: 768px) {
-        .hero { margin: -16px -16px 0; padding: 20px 16px 40px; min-height: 50vh; }
-        .hero h1 { font-size: 32px; }
-        .hero .tagline { font-size: 15px; }
+        .home-hero { min-height: 300px; border-radius: var(--radius); }
+        .home-hero-inner { padding: 18px 16px; }
+        .home-hero h1 { font-size: 27px; }
+        .home-hero-meta { font-size: 12px; margin-bottom: 14px; }
+        .home-hero-actions .btn { flex: 1 1 auto; justify-content: center; }
     }
 </style>
 {% endblock %}
 {% block content %}
 
-{% if trending_tv %}
-<div class="hero">
-    <div class="hero-bg" style="background-image: url('https://image.tmdb.org/t/p/w1280{{ trending_tv[0].backdrop_path }}');"></div>
-    <div class="hero-content">
-        <h1>🎬 TV Tracker</h1>
-        <p class="tagline">Track what you watch. Never lose your place.</p>
-        <form action="/search" method="get" class="search-form" autocomplete="off" style="max-width:500px;margin:0 auto;">
+{% if hero_item %}
+<div class="home-hero">
+    {% if hero_item.backdrop_path %}
+    <div class="home-hero-bg" style="background-image: url('https://image.tmdb.org/t/p/w1280{{ hero_item.backdrop_path }}');"></div>
+    {% else %}
+    <div class="home-hero-bg" style="background: linear-gradient(135deg, #1b1b22, #2a2a35);"></div>
+    {% endif %}
+    <div class="home-hero-inner">
+        <div class="home-hero-eyebrow">Trending this week</div>
+        <h1>{{ hero_item.name }}</h1>
+        <div class="home-hero-meta">
+            {% if hero_item.vote_average %}<span>★ {{ "%.1f"|format(hero_item.vote_average|float) }}</span>{% endif %}
+            {% if hero_item.first_air_date %}<span>{{ hero_item.first_air_date[:4] }}</span>{% endif %}
+            <span>{{ hero_item.origin_country[0] if hero_item.origin_country else "" }}</span>
+        </div>
+        <div class="home-hero-actions">
+            <button type="button" class="btn btn-primary" data-add-url="/add/{{ hero_item.id }}" data-added-text="✓ Added">+ Add to my list</button>
+            <a class="btn btn-secondary" href="/show/{{ hero_item.id }}">Details</a>
+        </div>
+        <form action="/search" method="get" class="search-form" autocomplete="off">
             <label for="home-search" class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);">Search for a show or movie</label>
             <input type="text" id="home-search" name="query" placeholder="Search for a show or movie..." autocomplete="off">
             <label for="home-search-type" class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);">Search type</label>
@@ -59,11 +89,13 @@
     </div>
 </div>
 {% else %}
-<div class="hero" style="min-height:40vh;">
-    <div class="hero-content">
-        <h1>🎬 TV Tracker</h1>
-        <p class="tagline">Track what you watch. Never lose your place.</p>
-        <form action="/search" method="get" class="search-form" autocomplete="off" style="max-width:500px;margin:0 auto;">
+<div class="home-hero" style="min-height:220px;">
+    <div class="home-hero-bg" style="background: linear-gradient(135deg, #17171d, #262631);"></div>
+    <div class="home-hero-inner">
+        <div class="home-hero-eyebrow">TV Tracker</div>
+        <h1>Track what you watch.</h1>
+        <div class="home-hero-meta"><span>Never lose your place.</span></div>
+        <form action="/search" method="get" class="search-form" autocomplete="off">
             <label for="home-search" class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);">Search for a show or movie</label>
             <input type="text" id="home-search" name="query" placeholder="Search for a show or movie..." autocomplete="off">
             <label for="home-search-type" class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);">Search type</label>
@@ -77,12 +109,12 @@
 </div>
 {% endif %}
 
-{# ── Continue Watching — only for logged-in users, only in-progress items ── #}
+{# ── Your rows ── #}
 {% if continue_watching %}
 <div class="shelf">
     <div class="shelf-header">
-        <h2>▶️ Continue Watching</h2>
-        <a href="/myshows" style="font-size:13px;color:#66d9ef;">See all →</a>
+        <h2 class="row-title">▶️ Continue Watching</h2>
+        <a href="/myshows" class="shelf-link">See all →</a>
     </div>
     <div class="shelf-scroll">
         {% for cw in continue_watching %}
@@ -109,11 +141,40 @@
 </div>
 {% endif %}
 
+{% if my_list %}
+<div class="shelf">
+    <div class="shelf-header">
+        <h2 class="row-title">📋 Your list — not started</h2>
+        <a href="/myshows" class="shelf-link">See all →</a>
+    </div>
+    <div class="shelf-scroll">
+        {% for item in my_list %}
+        <div class="shelf-card-wrapper" style="position:relative;flex:0 0 auto;width:140px;scroll-snap-align:start;">
+            <a href="/show/{{ item.tmdb_id }}" class="shelf-card">
+                {% if item.poster_path %}
+                <img src="https://image.tmdb.org/t/p/w342{{ item.poster_path }}" alt="{{ item.name }}" loading="lazy">
+                {% else %}
+                <div style="width:100%;aspect-ratio:2/3;background:var(--bg-elevated);border-radius:var(--radius);display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--text-dim);">No Poster</div>
+                {% endif %}
+                <div class="shelf-info">
+                    <div class="shelf-title">{{ item.name }}</div>
+                    <div class="shelf-meta">
+                        <span>{{ item.total_episodes }} eps</span>
+                        <span>Not started</span>
+                    </div>
+                </div>
+            </a>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
+
 {% macro shelf(title, items, is_movie=false) %}
 {% if items %}
 <div class="shelf">
     <div class="shelf-header">
-        <h2>{{ title }}</h2>
+        <h2 class="row-title">{{ title }}</h2>
     </div>
     <div class="shelf-scroll">
         {% for item in items %}
@@ -146,14 +207,11 @@
 {% endif %}
 {% endmacro %}
 
-{{ shelf("🔥 Trending TV Shows", trending_tv, is_movie=false) }}
-{{ shelf("🔥 Trending Movies", trending_movies, is_movie=true) }}
-{{ shelf("📺 Popular TV Shows", popular_tv, is_movie=false) }}
-{{ shelf("🏆 Top Rated", top_rated, is_movie=false) }}
+{% if because_shelf %}
+{{ shelf("✨ " ~ because_shelf.label, because_shelf.results, is_movie=false) }}
+{% endif %}
+{{ shelf("🔥 Trending TV", trending_tv, is_movie=false) }}
 {{ shelf("🎬 Popular Movies", popular_movies, is_movie=true) }}
-
-{% for shelf_data in genre_shelves %}
-{{ shelf(shelf_data.label, shelf_data.results, is_movie=false) }}
-{% endfor %}
+{{ shelf("🔥 Trending Movies", trending_movies, is_movie=true) }}
 
 {% endblock %}

@@ -307,7 +307,12 @@ a:focus-visible {
     display: flex; align-items: center; justify-content: space-between;
     margin-bottom: 12px;
 }
-.shelf-header h2 { font-size: 20px; font-weight: 700; }
+.shelf-header h2 { font-size: 16px; font-weight: 700; letter-spacing: -.01em; }
+.shelf-header .shelf-link {
+    margin-left: auto; margin-right: 10px;
+    font-size: 13px; font-weight: 600; color: #66d9ef; text-decoration: none;
+}
+.shelf-header .shelf-link:hover { text-decoration: underline; }
 .shelf-scroll {
     display: flex; gap: 10px; overflow-x: auto; padding-bottom: 8px;
     scroll-behavior: smooth; scroll-snap-type: x mandatory;

@@ -118,7 +118,21 @@
     @media (max-width: 900px) {
         .stat-grid { grid-template-columns: repeat(2, 1fr); }
     }
+    /* ── Profile actions ── */
+    .profile-actions {
+        display: flex; flex-wrap: wrap; gap: 8px;
+        margin: -8px 0 22px;
+    }
+    .profile-action {
+        display: inline-flex; align-items: center; gap: 6px;
+        padding: 9px 14px; font-size: 13px; font-weight: 600;
+        background: var(--bg-card); border: 1px solid var(--border);
+        border-radius: 999px; color: var(--text); text-decoration: none;
+        transition: border-color var(--transition), transform var(--transition);
+    }
+    .profile-action:hover { border-color: var(--accent); transform: translateY(-1px); }
     @media (max-width: 768px) {
+        .profile-action { padding: 10px 14px; font-size: 13px; }
         .profile-header { padding: 18px; gap: 16px; }
         .profile-avatar { width: 64px; height: 64px; font-size: 26px; }
         .profile-meta h1 { font-size: 22px; }
@@ -139,6 +153,11 @@
             <span class="profile-chip">🔥 best streak <strong>{{ longest_streak }}d</strong></span>
         </div>
     </div>
+</div>
+
+<div class="profile-actions">
+    <a class="profile-action" href="/account/password">🔑 Change password</a>
+    {% if is_admin %}<a class="profile-action" href="/admin">🛠 Admin</a>{% endif %}
 </div>
 
 <div class="stat-grid">
